@@ -22,6 +22,10 @@ export function homeAssistantLanguage(frame = window) {
 }
 
 const labels = {
+  "aboutTitle": ["About Noticeboard", "O aplikacji Noticeboard", "Über Noticeboard"],
+  "aboutVersion": ["Version", "Wersja", "Version"],
+  "aboutDescription": ["A shared board for announcements, schedules and deadlines in Home Assistant.", "Wspólna tablica na ogłoszenia, grafiki i terminy w Home Assistant.", "Eine gemeinsame Pinnwand für Mitteilungen, Pläne und Termine in Home Assistant."],
+  "aboutSupport": ["If the app is useful to you, you can support its development.", "Jeśli aplikacja Ci się przydaje, możesz wesprzeć jej rozwój.", "Wenn dir die App hilft, kannst du ihre Entwicklung unterstützen."],
   board:['Board','Tablica','Pinnwand'],
   now:['Now','Teraz','Jetzt'],
   emptyNow:['No current notices are scheduled for this time.','Na tę porę nie zaplanowano aktualnych ogłoszeń.','Für diese Zeit sind keine aktuellen Aushänge geplant.'],

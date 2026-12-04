@@ -18,6 +18,16 @@ from uuid import uuid4
 
 from attachments import MAX_FILE, NoticeError, inspect_file, render_pdf_page
 
+def app_version():
+    try:
+        config = Path(__file__).with_name("config.yaml").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    match = re.search(r"""^version:[ \t]*["']?([\w.+-]+)""", config, re.MULTILINE)
+    return match[1] if match else None
+
+
+VERSION = app_version()
 WEB = Path(__file__).with_name("web")
 ID = r"[0-9a-f]{32}"
 TYPES = {"note", "pdf", "image", "word", "excel", "text"}
@@ -423,6 +433,8 @@ class Handler(BaseHTTPRequestHandler):
             asset = ASSETS.get(path.lstrip("/"))
             if asset:
                 return self.send_file(WEB / asset[0], asset[1] + "; charset=utf-8")
+            if path == "/api/version":
+                return self.json({"version": VERSION})
             if path == "/api/board":
                 return self.json(board.snapshot())
             match = re.fullmatch(rf"/api/files/({ID})/(original|image|page|text|marks)", path)

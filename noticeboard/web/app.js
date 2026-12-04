@@ -1,6 +1,15 @@
 import {homeAssistantLanguage,languages,resolveLanguage,translator} from './locale.js'
 import {drawMarks,taskLists,todayISO,tones,visibleNow} from './board.js'
 
+let aboutVersion = '—'
+void fetch('./api/version').then(async response => {
+  if (!response.ok) return
+  const {version} = await response.json()
+  if (typeof version !== 'string' || !version) return
+  aboutVersion = version
+  for (const field of document.querySelectorAll('[data-app-version]')) field.textContent = version
+}).catch(() => {})
+
 const view = document.querySelector('#view')
 const status = document.querySelector('#status')
 const dialog = document.querySelector('#dialog')
@@ -11,6 +20,7 @@ const install = 'https://my.home-assistant.io/redirect/supervisor_add_addon_repo
 const accept = '.pdf,.txt,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.avif'
 picker.accept = accept
 const marksColors = Object.keys(tones)
+const markWeights = [.012,.020,.028,.040,.055]
 const kinds = ['note','pdf','image','word','excel','text']
 const escape = value => String(value ?? '').replace(/[&<>"']/g,char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char])
 
@@ -252,7 +262,14 @@ function guideView() {
 function settingsView() {
   return `<div class="page-head"><h1>${escape(t('settings'))}</h1></div><section class="settings">
     ${field('language',`<select id="language">${option('auto',t('languageAuto'),preference)}${Object.entries(languages).map(([key,label])=>option(key,label,preference)).join('')}</select>`)}
-    <div class="actions">${actionLink(install,'install','primary')}${actionLink('https://buymeacoffee.com/buuuudzik','support','coffee')}</div>
+    <div class="actions">${actionLink(install,'install','primary')}</div>
+  </section>
+  <section class="settings about-panel">
+    <h2>${escape(t('aboutTitle'))}</h2>
+    <p class="hint">${escape(t('aboutVersion'))} <span data-app-version>${escape(aboutVersion)}</span></p>
+    <p>${escape(t('aboutDescription'))}</p>
+    <p class="hint">${escape(t('aboutSupport'))}</p>
+    <div class="actions">${actionLink('https://buymeacoffee.com/buuuudzik','support','coffee')}</div>
   </section>`
 }
 
@@ -548,8 +565,20 @@ function renderViewer() {
       </div>
     </div>
     ${editing ? `<div class="annotation-tools">
-      ${field('color',`<select id="marks-color">${marksColors.map(color=>option(color,t(color),marksColor)).join('')}</select>`)}
-      ${field('width',`<input id="marks-width" type="range" min=".006" max=".06" step=".002" value="${marksWidth}">`)}
+      <fieldset class="mark-colors">
+        <legend>${escape(t('color'))}</legend>
+        <div class="mark-swatches">${marksColors.map(color=>`<label class="mark-swatch" title="${escape(t(color))}">
+          <input type="radio" name="marks-color" value="${color}" aria-label="${escape(t(color))}" ${color===marksColor?'checked':''}>
+          <span class="swatch-${color}" aria-hidden="true"></span>
+        </label>`).join('')}</div>
+      </fieldset>
+      <fieldset class="mark-colors">
+        <legend>${escape(t('width'))}</legend>
+        <div class="mark-swatches">${markWeights.map((weight,index)=>`<label class="mark-swatch mark-weight">
+          <input type="radio" name="marks-width" value="${weight}" aria-label="${escape(t('width'))} ${index+1}/${markWeights.length}" ${weight===marksWidth?'checked':''}>
+          <span aria-hidden="true"></span>
+        </label>`).join('')}</div>
+      </fieldset>
       ${button('undoMark','undo')}${button('eraseMarks','erase')}${button('saveMarks','save',{className:'primary'})}
     </div>` : ''}
     <div class="viewer-media ${editing?'marking':''}">
@@ -736,8 +765,8 @@ document.addEventListener('change',event=>{
     const file=slot.files.find(file=>file.id===value)
     if (file) openViewer(slot,file,file.id===slot.currentFile?slot.currentPage:1)
   }
-  if (id==='marks-color'&&Object.hasOwn(tones,value)) marksColor=value
-  if (id==='marks-width') marksWidth=Number(value)
+  if (name==='marks-color'&&Object.hasOwn(tones,value)) marksColor=value
+  if (name==='marks-width'&&markWeights.includes(Number(value))) marksWidth=Number(value)
 })
 
 dialog.addEventListener('submit',async event=>{
