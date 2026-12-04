@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Noticeboard</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <a class="brand" href="./"><span class="brand-icon" aria-hidden="true">▦</span> Noticeboard</a>
+      <nav aria-label="Noticeboard">
+        <button type="button" data-tab="board" aria-current="page"></button>
+        <button type="button" data-tab="now"></button>
+        <button type="button" data-tab="tasks"></button>
+        <button type="button" data-tab="guide"></button>
+        <button type="button" data-tab="settings"></button>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <p id="status" role="status" hidden></p>
+    <div id="view"></div>
+  </main>
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+  <input id="files" type="file" multiple hidden>
+  <input id="camera" type="file" accept="image/*" capture="environment" hidden>
+</body>
+</html>

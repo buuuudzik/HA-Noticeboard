@@ -1,0 +1,34 @@
+# Noticeboard dla Home Assistanta
+
+[English](README.md)
+
+Wspólna tablica na dyżury, grafiki, ogłoszenia i nadchodzące terminy.
+
+[![Dodaj Noticeboard do Home Assistanta](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-Noticeboard)
+
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/buuuudzik)
+
+## Zrzut z telefonu
+
+![Polska wersja tablicy z podglądem grafiku PDF i przyciskami dodawania plików lub zdjęć](screenshots/pl/mobile.png)
+
+Więcej zrzutów jest w [angielskim README](README.md#screenshots).
+
+## Instalacja i pierwsze użycie
+
+1. Dodaj repozytorium powyższym przyciskiem w Home Assistant OS z Supervisorem. Zainstaluj i uruchom **Noticeboard**, a potem otwórz panel dodatku.
+2. Domyślny język to angielski. W **Settings** możesz wybrać **Polski** lub **Deutsch**.
+3. Na **Tablicy** wybierz **Dodaj miejsce**, podaj nazwę, kolumnę i pozycję. Wpisz notatkę, przeciągnij plik, wybierz go z telefonu lub użyj **Aparatu**.
+4. W edycji miejsca wybierz **Strona po stronie** albo **Ciągłe przewijanie**. W trybie przewijania **Zapisz pozycję przewijania** zapamiętuje miejsce odczytu. Przy kilku PDF-ach wybierz plik w podglądzie i kliknij **Ustaw jako bieżący**. Przy pojedynczym PDF-ie przejdź do właściwej strony i wybierz **Zapisz jako stronę startową**.
+5. Na zdjęciu lub stronie dokumentu wybierz **Zaznacz**, narysuj kreskę palcem lub myszą i zapisz. Możesz też pobrać oznaczoną stronę jako PNG. Oryginał jest nadal dostępny do pobrania.
+6. Notatkę otwórz w trybie **Podgląd notatki** albo przejdź do **Napisz notatkę**, żeby ją zmienić. Wyjście z niezapisanymi zmianami wymaga potwierdzenia. Z menu karty oznacz treść jako nieaktualną albo ją wyczyść. Miejsce i ostatni format zostaną zapamiętane. Kolejny plik może mieć inny obsługiwany format.
+
+## Co ma się pojawić w „Teraz”
+
+W edycji miejsca rozwiń **Pokazuj w zakładce Teraz**. Możesz wybrać na przykład czwartki albo niedziele, zakres dni miesiąca, daty w roku i opcjonalne godziny. Nocny przedział od 22:00 do 06:00 należy do dnia, w którym się zaczyna. Puste i nieaktualne miejsca pozostają na tablicy poza widokiem **Teraz**.
+
+## Terminy
+
+W zakładce **Terminy** możesz dodać zadanie jednorazowe lub miesięczne. Dla „Wydrukuj sprawozdanie” wybierz dzień rozpoczęcia **30** i dzień terminu **6**. Zadanie pojawi się 30. dnia miesiąca. Termin przypada 6. dnia następnego miesiąca. Po terminie zadanie zostanie na tablicy jako zaległe, aż je odhaczysz. W krótszym miesiącu aplikacja użyje jego ostatniego dnia.
+
+Jedno miejsce może mieć do 12 PDF-ów albo pojedyncze zdjęcie, plik Word, Excel lub TXT w UTF-8. PDF-y, Word, Excel i TXT wyświetlają się jako obrazy kolejnych stron. Limit to 40 MB na plik. Dane są przechowywane lokalnie przez dodatek. Użytkownicy z dostępem do panelu mogą edytować tablicę. Zobacz też **Instrukcję** w aplikacji.

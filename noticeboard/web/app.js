@@ -1,0 +1,751 @@
+import {languages,translator} from './locale.js'
+import {drawMarks,taskLists,todayISO,tones,visibleNow} from './board.js'
+
+const view = document.querySelector('#view')
+const status = document.querySelector('#status')
+const dialog = document.querySelector('#dialog')
+const picker = document.querySelector('#files')
+const camera = document.querySelector('#camera')
+const repository = 'https://github.com/buuuudzik/HA-Noticeboard'
+const install = 'https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=' + encodeURIComponent(repository)
+const accept = '.pdf,.txt,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.avif'
+picker.accept = accept
+const marksColors = Object.keys(tones)
+const kinds = ['note','pdf','image','word','excel','text']
+const escape = value => String(value ?? '').replace(/[&<>"']/g,char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char])
+
+let language = 'en'
+try {language = localStorage.getItem('noticeboard-language') || 'en'} catch {}
+if (!Object.hasOwn(languages,language)) language = 'en'
+let t = translator(language)
+let activeTab = 'board'
+let state = {slots:[],tasks:[]}, ready = false, busy = false
+let uploadSlot, viewer, stroke, dialogReturn
+let marksColor = 'yellow', marksWidth = .028, currentDay = todayISO(), nowMinute = Math.floor(Date.now()/60000)
+
+const slotBy = id => state.slots.find(slot => slot.id === id)
+const taskBy = id => state.tasks.find(task => task.id === id)
+const urlFor = (file,action,page = 1) => `./api/files/${file.id}/${action}?page=${page}`
+const formatDate = value => new Intl.DateTimeFormat(language,{dateStyle:'medium',timeZone:'UTC'}).format(new Date(value+'T12:00:00Z'))
+const isRaster = file => file && (file.kind === 'image' || file.pages)
+const canMark = file => Boolean(isRaster(file))
+const button = (action,label,{id='',className='',disabled=false,title=''} = {}) =>
+  `<button type="button" class="${className}" data-action="${action}" data-id="${id}" ${disabled?'disabled':''}
+    ${title?`title="${escape(t(title))}"`:''}>${escape(t(label))}</button>`
+const actionLink = (url,label,className='secondary') =>
+  `<a class="${className}" href="${escape(url)}" target="_blank" rel="noopener noreferrer">${escape(t(label))}</a>`
+const option = (value,label,selected) => `<option value="${value}" ${value===selected?'selected':''}>${escape(label)}</option>`
+const field = (label,html) => `<label class="field"><span>${escape(t(label))}</span>${html}</label>`
+
+function report(key,error = false) {
+  status.textContent = key ? t(key) : ''
+  status.hidden = !key
+  status.classList.toggle('error',error)
+}
+
+async function request(path,{method='GET',data,body}={}) {
+  const headers = method === 'GET' ? {} : {'X-Noticeboard-Request':'1'}
+  if (data !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    body = JSON.stringify(data)
+  }
+  const response = await fetch('./api/' + path,{method,headers,body,cache:'no-store'})
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(result.error ?? (response.status === 413 ? 'fileTooLarge' : 'requestFailed'))
+  return result
+}
+
+async function refresh() {
+  const next = await request('board')
+  if (!ready || JSON.stringify(next) !== JSON.stringify(state)) {
+    state = next
+    ready = true
+    render()
+  }
+}
+
+async function change(path,method,data) {
+  state = await request(path,{method,data})
+  render()
+}
+
+function patchSlot(slot,action,fields={}) {
+  return change('slots/'+slot.id,'PATCH',{action,revision:slot.revision,...fields})
+}
+
+function patchTask(task,action,fields={}) {
+  return change('tasks/'+task.id,'PATCH',{action,revision:task.revision,...fields})
+}
+
+async function run(work,{silent=false}={}) {
+  if (busy) return false
+  busy = true
+  try {
+    await work()
+    if (!silent) report('saved')
+    return true
+  } catch (error) {
+    if (error.message === 'changed') await refresh().catch(() => {})
+    const inside = dialog.open && dialog.querySelector('[data-dialog-error]')
+    if (inside) {
+      inside.classList.add('error')
+      inside.textContent = t(error.message)
+      inside.hidden = false
+    } else report(error.message,true)
+    return false
+  } finally {busy = false}
+}
+
+function noticeMedia(file,page,{lazy=false,overlay=canMark(file)}={}) {
+  return `<span class="media">
+    <img alt="" ${lazy?'loading="lazy" decoding="async"':''} src="${urlFor(file,file.kind === 'image' ? 'image' : 'page',page)}">
+    ${overlay ? '<canvas aria-hidden="true"></canvas>' : ''}
+  </span>`
+}
+
+function notice(slot) {
+  const file = slot.files.find(item => item.id === slot.currentFile)
+  const hasContent = Boolean(slot.note || file)
+  return `<article class="notice notice-${slot.kind}${slot.outdated ? ' outdated' : ''}" data-slot="${slot.id}">
+    <header class="notice-head">
+      <div><p class="type-label">${escape(t(slot.kind))}</p><h2>${escape(slot.title)}</h2></div>
+      <details class="slot-menu"><summary title="${escape(t('editSlot'))}" aria-label="${escape(t('editSlot'))}">⋯</summary>
+        <div class="menu-items">
+          ${button('editSlot','editSlot',{id:slot.id})}
+          ${button('editNote','noteEdit',{id:slot.id})}
+          ${hasContent ? button('outdated',slot.outdated ? 'markCurrent' : 'markOutdated',{id:slot.id}) : ''}
+          ${hasContent ? button('clear','clear',{id:slot.id}) : ''}
+          ${button('deleteSlot','deletePlace',{id:slot.id,className:'danger'})}
+        </div>
+      </details>
+    </header>
+    ${slot.outdated ? `<p class="outdated-label">${escape(t('outdated'))}</p>` : ''}
+    ${slot.note ? `<div class="note-text">${escape(slot.note)}</div>` : ''}
+    ${file ? `<button type="button" class="notice-preview" data-action="preview" data-id="${slot.id}" aria-label="${escape(t('preview')+' · '+file.name)}">
+      ${isRaster(file) ? noticeMedia(file,slot.currentPage) : '<span class="text-preview" data-text-preview></span>'}
+      <span class="file-caption"><span>${escape(file.name)}</span>
+        ${slot.files.length>1 ? `<small>${slot.files.length} PDF</small>` : ''}
+        ${file.pages ? `<small>${escape(t('page'))} ${slot.currentPage} / ${file.pages}</small>` : ''}</span>
+    </button>` : ''}
+    ${!hasContent ? `<div class="drop-area"><strong>${escape(t('emptySlot'))}</strong><span>${escape(t('drop'))}</span></div>` : ''}
+    <div class="notice-actions">
+      ${button('upload','upload',{id:slot.id})}
+      ${button('camera','camera',{id:slot.id})}
+      ${slot.note ? button('previewNote','notePreview',{id:slot.id}) : ''}
+      ${slot.kind==='note' || !hasContent ? button('editNote','noteEdit',{id:slot.id}) : ''}
+    </div>
+  </article>`
+}
+
+function taskCard(item,mode) {
+  const {task,start,due,done} = item
+  const late = mode === 'active' && due < currentDay
+  return `<article class="task">
+    <div class="task-main"><h3>${escape(task.title)}</h3>
+      ${task.description ? `<p>${escape(task.description)}</p>` : ''}
+      <p class="task-date">${mode === 'completed' ? escape(formatDate(done)) :
+        escape(t('visibleFrom'))+' '+escape(formatDate(start))+' · '+escape(t('due'))+' '+escape(formatDate(due))}
+      ${late ? `<span class="overdue-label">${escape(t('overdue'))}</span>` : ''}</p>
+    </div>
+    <div class="task-actions">
+      ${mode === 'active' ? `<button type="button" class="primary" data-action="complete" data-id="${task.id}" data-occurrence="${start}">${escape(t('markDone'))}</button>` : ''}
+      ${mode !== 'completed' ? button('editTask','edit',{id:task.id}) : ''}
+    </div>
+  </article>`
+}
+
+function scheduledSlots() {
+  return state.slots.filter(slot => !slot.outdated && (slot.note || slot.files.length) && visibleNow(slot.schedule))
+}
+
+function lanesView(items) {
+  return `<div class="lanes">${[1,2,3].map(column => {
+    const slots = items.filter(slot => slot.column === column).sort((a,b) => a.row-b.row)
+    return `<div class="lane">${slots.map(notice).join('')}</div>`
+  }).join('')}</div>`
+}
+
+function activeTasks() {
+  const {active} = taskLists(state.tasks,currentDay)
+  return active.length ? `<section class="board-tasks"><header><h2>${escape(t('doNow'))} <span class="count">${active.length}</span></h2>
+    ${button('showTasks','tasks')}</header>${active.slice(0,3).map(item=>taskCard(item,'active')).join('')}</section>` : ''
+}
+
+function boardView() {
+  return `<div class="page-head"><h1>${escape(t('board'))}</h1>${button('addSlot','newSlot',{className:'primary'})}</div>
+    ${activeTasks()}${state.slots.length ? lanesView(state.slots) : `<p class="empty">${escape(t('emptyBoard'))}</p>`}`
+}
+
+function nowView() {
+  const slots = scheduledSlots()
+  return `<div class="page-head"><h1>${escape(t('now'))}</h1></div>
+    ${activeTasks()}${slots.length ? lanesView(slots) : `<p class="empty">${escape(t('emptyNow'))}</p>`}`
+}
+
+function tasksView() {
+  const groups = taskLists(state.tasks,currentDay)
+  const group = (key,label,empty) => `<section class="task-section"><h2>${escape(t(label))}</h2>
+    ${groups[key].length ? groups[key].map(item=>taskCard(item,key)).join('') : `<p class="empty">${escape(t(empty))}</p>`}</section>`
+  return `<div class="page-head"><h1>${escape(t('tasks'))}</h1>${button('addTask','newTask',{className:'primary'})}</div>
+    ${group('active','doNow','noActive')}${group('upcoming','upcoming','noUpcoming')}
+    <details class="completed"><summary>${escape(t('completed'))} · ${groups.completed.length}</summary>
+      ${groups.completed.length ? groups.completed.slice(0,20).map(item=>taskCard(item,'completed')).join('') :
+        `<p class="empty">${escape(t('noCompleted'))}</p>`}
+    </details>`
+}
+
+function guideView() {
+  return `<div class="page-head"><h1>${escape(t('guide'))}</h1></div><div class="guide-grid">
+    ${['Place','Pdf','Marks','Tasks','Now'].map(key=>`<section><h2>${escape(t('guide'+key))}</h2>
+      <p>${escape(t('guide'+key+'Text'))}</p></section>`).join('')}</div>`
+}
+
+function settingsView() {
+  return `<div class="page-head"><h1>${escape(t('settings'))}</h1></div><section class="settings">
+    ${field('language',`<select id="language">${Object.entries(languages).map(([key,label])=>option(key,label,language)).join('')}</select>`)}
+    <div class="actions">${actionLink(install,'install','primary')}${actionLink('https://buymeacoffee.com/buuuudzik','support','coffee')}</div>
+  </section>`
+}
+
+function attachCanvas(img,canvas,strokes) {
+  if (!canvas) return
+  const paint = () => {
+    if (!img.naturalWidth || !canvas.isConnected) return
+    const scale = Math.min(1,1800/Math.max(img.naturalWidth,img.naturalHeight))
+    canvas.width = Math.max(1,Math.round(img.naturalWidth*scale))
+    canvas.height = Math.max(1,Math.round(img.naturalHeight*scale))
+    drawMarks(canvas,strokes)
+  }
+  img.addEventListener('load',paint,{once:true})
+  if (img.complete) paint()
+}
+
+function populatePreviews() {
+  for (const card of view.querySelectorAll('[data-slot]')) {
+    const slot = slotBy(card.dataset.slot)
+    const file = slot.files.find(item=>item.id===slot.currentFile)
+    if (!file) continue
+    const img = card.querySelector('.media img')
+    if (img) {
+      attachCanvas(img,card.querySelector('.media canvas'),file.strokes ?? [])
+      img.addEventListener('error',() => {
+        if (img.closest('.media')) img.closest('.media').textContent = t('previewUnavailable')
+      })
+    }
+    const text = card.querySelector('[data-text-preview]')
+    if (text) request('files/'+file.id+'/text')
+      .then(result=>{text.textContent=result.text.slice(0,350)})
+      .catch(()=>{text.textContent=t('previewUnavailable')})
+  }
+}
+
+function render() {
+  document.documentElement.lang = language
+  for (const item of document.querySelectorAll('[data-tab]')) {
+    item.textContent = t(item.dataset.tab)
+    if (item.dataset.tab === activeTab) item.setAttribute('aria-current','page')
+    else item.removeAttribute('aria-current')
+  }
+  const completedOpen = view.querySelector('.completed')?.open
+  view.innerHTML = !ready && ['board','now','tasks'].includes(activeTab) ?
+    `<p class="empty">${escape(t('loading'))}</p>` : {board:boardView,now:nowView,tasks:tasksView,guide:guideView,settings:settingsView}[activeTab]()
+  if (completedOpen && view.querySelector('.completed')) view.querySelector('.completed').open = true
+  if (activeTab === 'board'||activeTab === 'now') populatePreviews()
+}
+
+function changeTab(tab) {
+  activeTab = tab
+  report()
+  render()
+}
+
+function openDialog(label,body,wide=false) {
+  if (!dialog.open) dialogReturn = document.activeElement
+  dialog.classList.toggle('wide',wide)
+  dialog.innerHTML = `<header class="dialog-head"><h2 id="dialog-title">${escape(t(label))}</h2>
+    ${button('closeDialog','close')}</header><p data-dialog-error class="error" role="alert" hidden></p>${body}`
+  if (!dialog.open) dialog.showModal()
+}
+
+function closeDialog(force=false) {
+  if (!force && viewer?.dirty && !confirm(t('unsavedMarks'))) return
+  const note = dialog.querySelector('[data-form="note"] [name="note"]')
+  if (!force && note && note.value !== note.defaultValue && !confirm(t('unsavedNote'))) return
+  viewer = undefined
+  stroke = undefined
+  dialog.close()
+  if (dialogReturn?.isConnected) dialogReturn.focus()
+}
+
+function emptyPosition() {
+  for (let row=1;row<=99;row++) {
+    for (let column=1;column<=3;column++) {
+      if (!state.slots.some(slot=>slot.column===column && slot.row===row)) return {column,row}
+    }
+  }
+  return {column:1,row:1}
+}
+
+function scheduleFields(schedule) {
+  const current=schedule?.frequency ?? 'off'
+  const days=[1,2,3,4,5,6,0].map(day=>{
+    const label=new Intl.DateTimeFormat(language,{weekday:'short',timeZone:'UTC'}).format(new Date(Date.UTC(2026,0,4+day)))
+    return `<label class="weekday"><input type="checkbox" name="weekday" value="${day}"
+      ${schedule?.days?.includes(day)?'checked':''}> ${escape(label)}</label>`
+  }).join('')
+  const month=(side)=>field(side==='from'?'annualFromMonth':'annualToMonth',
+    `<select name="${side}Month">${Array.from({length:12},(_,i)=>option(i+1,
+      new Intl.DateTimeFormat(language,{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2000,i,1))),
+      schedule?.[side+'Month'] ?? (side==='from'?1:12))).join('')}</select>`)
+  const day=(name,label,placeholder)=>field(label,`<input type="number" name="${name}" min="1" max="31" value="${schedule?.[name] ?? placeholder}" required>`)
+  const slice=(kind,contents)=>`<fieldset class="form-grid" data-schedule-part="${kind}" ${current!==kind?'hidden disabled':''}>${contents}</fieldset>`
+  return `<details class="schedule-fields" ${schedule?'open':''}><summary>${escape(t('showInNow'))}</summary>
+    ${field('repeatMode',`<select name="frequency">${['off','daily','weekly','monthly','yearly'].map(key=>
+      option(key,t('schedule-'+key),current)).join('')}</select>`)}
+    <fieldset class="form-grid" data-schedule-time ${current==='off'?'hidden disabled':''}>
+      ${field('fromTime',`<input type="time" name="fromTime" value="${schedule?.fromTime ?? ''}">`)}
+      ${field('toTime',`<input type="time" name="toTime" value="${schedule?.toTime ?? ''}">`)}
+    </fieldset>
+    ${slice('weekly',`<div class="weekdays wide-field">${days}</div>`)}
+    ${slice('monthly',day('fromDay','startDay',1)+day('toDay','dueDay',31))}
+    ${slice('yearly',month('from')+day('fromDay','annualFromDay',1)+month('to')+day('toDay','annualToDay',31))}
+    <p class="hint">${escape(t('scheduleHint'))}</p>
+  </details>`
+}
+
+function scheduleFrom(form) {
+  const frequency=form.get('frequency')
+  if (frequency==='off') return null
+  const schedule={frequency,fromTime:form.get('fromTime')??'',toTime:form.get('toTime')??''}
+  if (frequency==='weekly') schedule.days=form.getAll('weekday').map(Number)
+  if (frequency==='monthly'||frequency==='yearly') {
+    for (const key of ['fromDay','toDay','fromMonth','toMonth']) {
+      if (form.has(key)) schedule[key]=Number(form.get(key))
+    }
+  }
+  return schedule
+}
+
+function slotForm(slot) {
+  const {column,row} = slot ?? emptyPosition()
+  openDialog(slot ? 'editSlot' : 'newSlot',`<form data-form="slot" data-id="${slot?.id ?? ''}">
+    ${field('title',`<input name="title" maxlength="100" required value="${escape(slot?.title ?? '')}" autofocus>`)}
+    <div class="form-grid">
+      ${field('column',`<select name="column">${[1,2,3].map(value=>option(value,value,column)).join('')}</select>`)}
+      ${field('row',`<input type="number" name="row" min="1" max="99" required value="${row}">`)}
+    </div>
+    ${field('displayMode',`<select name="display">
+      ${option('pages',t('displayPages'),slot?.display??'pages')}
+      ${option('scroll',t('displayScroll'),slot?.display??'pages')}
+    </select>`)}
+    ${slot ? '' : field('kind',`<select name="kind">${kinds.map(key=>option(key,t(key),'note')).join('')}</select>`)}
+    ${slot ? '' : field('notes','<textarea name="note" rows="4" maxlength="12000"></textarea>')}
+    ${scheduleFields(slot?.schedule)}
+    <button class="primary" type="submit">${escape(t('save'))}</button>
+  </form>`)
+}
+
+function previewNote(slot) {
+  openDialog('notePreview',`<h3>${escape(slot.title)}</h3>
+    <p class="note-text readable-note">${escape(slot.note)}</p>
+    <div class="actions">${button('editNote','noteEdit',{id:slot.id})}</div>`)
+}
+
+function noteForm(slot) {
+  openDialog('noteEdit',`<form data-form="note" data-id="${slot.id}">
+    ${field('notes',`<textarea name="note" rows="7" maxlength="12000" autofocus>${escape(slot.note)}</textarea>`)}
+    <button class="primary" type="submit">${escape(t('save'))}</button>
+  </form>`)
+}
+
+function taskForm(task) {
+  const kind = task?.kind ?? 'once'
+  openDialog(task ? 'editTask' : 'newTask',`<form data-form="task" data-id="${task?.id ?? ''}">
+    ${field('title',`<input name="title" required maxlength="120" value="${escape(task?.title ?? '')}" autofocus>`)}
+    ${field('description',`<textarea name="description" rows="3" maxlength="3000">${escape(task?.description ?? '')}</textarea>`)}
+    ${field('recurrence',`<select name="kind">${['once','monthly'].map(key=>option(key,t(key==='once'?'taskOnce':'taskMonthly'),kind)).join('')}</select>`)}
+    <fieldset class="form-grid" data-once ${kind==='monthly'?'hidden disabled':''}>
+      ${field('visibleFrom',`<input type="date" name="start" required value="${task?.start ?? currentDay}">`)}
+      ${field('due',`<input type="date" name="due" required value="${task?.due ?? currentDay}">`)}
+    </fieldset>
+    <fieldset class="form-grid" data-monthly ${kind==='once'?'hidden disabled':''}>
+      ${field('startDay',`<input type="number" name="startDay" min="1" max="31" required value="${task?.startDay ?? 30}">`)}
+      ${field('dueDay',`<input type="number" name="dueDay" min="1" max="31" required value="${task?.dueDay ?? 6}">`)}
+      <p class="hint wide-field">${escape(t('repeatHint'))}</p>
+    </fieldset>
+    <div class="actions">
+      <button class="primary" type="submit">${escape(t('save'))}</button>
+      ${task ? button('deleteTask','deleteTask',{id:task.id,className:'danger'}) : ''}
+    </div>
+  </form>`)
+}
+
+async function addFiles(slot,files) {
+  if (!slot || !files.length) return
+  if (files.length > 12) {report('tooManyFiles',true);return}
+  if (files.length>1 && !files.every(file=>/\.pdf$/i.test(file.name))) {report('mixedFiles',true);return}
+  const append = slot.kind === 'pdf' && files.every(file=>/\.pdf$/i.test(file.name))
+  const replace = Boolean(slot.note || slot.files.length) && !append
+  if (replace && !confirm(t('confirmReplace'))) return
+  if (append && slot.files.length+files.length > 12) {report('tooManyFiles',true);return}
+  report('uploadProgress')
+  await run(async () => {
+    for (const [index,file] of files.entries()) {
+      if (file.size > 40 * 1024 * 1024) throw new Error('fileTooLarge')
+      const current = slotBy(slot.id)
+      const query = new URLSearchParams({name:file.name,revision:current.revision,replace:replace&&index===0 ? '1' : '0'})
+      state = await request(`slots/${slot.id}/files?${query}`,{method:'POST',body:file})
+      render()
+    }
+  })
+}
+
+function viewerFile() {
+  const slot = slotBy(viewer?.id)
+  return {slot,file:slot?.files.find(file=>file.id===viewer.fileId)}
+}
+
+function paintViewer() {
+  const canvas = dialog.querySelector('.viewer-media canvas')
+  if (canvas?.width && viewer) drawMarks(canvas,viewer.strokes)
+}
+
+function openViewer(slot,file=slot.files.find(item=>item.id===slot.currentFile),page=slot.currentPage,scrollBack=viewer?.scrollBack) {
+  if (!file) return
+  viewer = {id:slot.id,fileId:file.id,page,strokes:[],editing:false,dirty:false,loaded:false,revision:slot.revision,scrollBack}
+  renderViewer()
+  const requested = viewer
+  if (canMark(file)) request(`files/${file.id}/marks?page=${page}`)
+    .then(({strokes}) => {
+      if (requested !== viewer) return
+      viewer.strokes=strokes
+      viewer.loaded=true
+      const markButton = dialog.querySelector('[data-action="startMarks"]')
+      if (markButton) markButton.disabled=false
+      paintViewer()
+    }).catch(()=>showPreviewError())
+}
+
+function scrollAnchor() {
+  const scroller = dialog.querySelector('.scroll-doc')
+  if (!scroller) return
+  const page = [...scroller.querySelectorAll('.scroll-page')].find(item =>
+    item.offsetTop + item.offsetHeight > scroller.scrollTop + 1)
+  if (!page) return
+  return {file:page.dataset.file,page:Number(page.dataset.page),
+    offset:Math.max(0,Math.min(1,(scroller.scrollTop-page.offsetTop)/page.offsetHeight))}
+}
+
+function openScroll(slot,anchor=slot.scrollPosition) {
+  const items = slot.files.filter(isRaster)
+  if (!items.length) {openViewer(slot);return}
+  viewer = {id:slot.id,mode:'scroll',revision:slot.revision}
+  const defaultAnchor = {file:slot.currentFile,page:slot.currentPage,offset:0}
+  const position = anchor ?? defaultAnchor
+  openDialog('displayScroll',`
+    <div class="preview-head"><p class="file-name">${escape(slot.title)}</p>
+      ${button('saveScroll','saveScroll',{className:'primary'})}</div>
+    <div class="scroll-doc" role="region" tabindex="0" aria-label="${escape(t('displayScroll'))}">
+      ${items.map(file => Array.from({length:file.pages??1},(_,index) => {
+        const page=index+1
+        return `<article class="scroll-page" data-file="${file.id}" data-page="${page}">
+          <header><span>${escape(file.name)}${file.pages ? ' · '+escape(t('page'))+' '+page+' / '+file.pages : ''}</span>
+            <button type="button" data-action="scrollPage" data-id="${file.id}" data-page="${page}">${escape(t('inspectPage'))}</button></header>
+          <div class="scroll-image">${noticeMedia(file,page,{lazy:true,overlay:file.markedPages?.includes(page)})}</div>
+        </article>`
+      }).join('')).join('')}
+    </div>`,true)
+  const scroller=dialog.querySelector('.scroll-doc')
+  const pages=[...scroller.children]
+  const target=pages.find(page=>page.dataset.file===position.file && Number(page.dataset.page)===position.page)
+  if (target) scroller.scrollTop=target.offsetTop + target.offsetHeight*position.offset
+  for (const page of pages) {
+    const img=page.querySelector('img')
+    const canvas=page.querySelector('canvas')
+    if (!canvas) continue
+    const load=()=>request(`files/${page.dataset.file}/marks?page=${page.dataset.page}`)
+      .then(({strokes})=>attachCanvas(img,canvas,strokes)).catch(()=>{})
+    if (img.complete&&img.naturalWidth) void load()
+    else img.addEventListener('load',load,{once:true})
+  }
+}
+
+function openDocument(slot) {
+  if (slot.display === 'scroll') openScroll(slot)
+  else openViewer(slot)
+}
+
+function showPreviewError() {
+  const issue=dialog.querySelector('[data-dialog-error]')
+  if (issue) {issue.textContent=t('previewUnavailable');issue.hidden=false}
+}
+
+function renderViewer() {
+  const {slot,file} = viewerFile()
+  if (!slot || !file) {closeDialog();return}
+  const {page,editing} = viewer
+  openDialog(editing?'annotationTitle':'preview',`
+    <div class="preview-head">
+      ${slot.files.length>1&&!editing ? field('pdf',`<select id="preview-file">${slot.files.map(item=>
+        option(item.id,item.name+(item.id===slot.currentFile?' · '+t('currentFile'):''),file.id)).join('')}</select>`) :
+        `<p class="file-name">${escape(file.name)}</p>`}
+      <div class="actions">
+        ${viewer.scrollBack ? button('backToScroll','backToScroll') : ''}
+        ${slot.files.length>1 && slot.currentFile!==file.id && !editing ? button('currentFile','setCurrentFile',{className:'primary'}) : ''}
+        ${file.pages&&!editing ? button('previous','previous',{disabled:page===1})+
+          `<span class="page-number">${escape(t('page'))} ${page} / ${file.pages}</span>`+
+          button('next','next',{disabled:page===file.pages}) : ''}
+        ${file.kind==='pdf'&&slot.files.length===1&&slot.currentPage!==page&&!editing ? button('currentPage','setCurrentPage') : ''}
+      </div>
+    </div>
+    ${editing ? `<div class="annotation-tools">
+      ${field('color',`<select id="marks-color">${marksColors.map(color=>option(color,t(color),marksColor)).join('')}</select>`)}
+      ${field('width',`<input id="marks-width" type="range" min=".006" max=".06" step=".002" value="${marksWidth}">`)}
+      ${button('undoMark','undo')}${button('eraseMarks','erase')}${button('saveMarks','save',{className:'primary'})}
+    </div>` : ''}
+    <div class="viewer-media ${editing?'marking':''}">
+      ${isRaster(file) ? noticeMedia(file,page) : '<pre data-viewer-text></pre>'}
+    </div>
+    <footer class="actions viewer-actions">
+      ${!editing&&canMark(file) ? button('startMarks','annotation',{className:'primary',disabled:!viewer.loaded}) : ''}
+      ${canMark(file) ? button('exportImage','exportImage') : ''}
+      <a class="secondary" href="${urlFor(file,'original')}">${escape(t('download'))}</a>
+      ${!editing && slot.files.length>1 ? button('removeFile','remove',{className:'danger'}) : ''}
+    </footer>`,true)
+  const requested=viewer
+  const img = dialog.querySelector('.viewer-media img')
+  if (img) {
+    const canvas=dialog.querySelector('.viewer-media canvas')
+    attachCanvas(img,canvas,viewer.strokes)
+    img.addEventListener('load',()=>{if (viewer===requested) paintViewer()},{once:true})
+    img.addEventListener('error',()=>{if (viewer===requested) showPreviewError()},{once:true})
+  }
+  const text = dialog.querySelector('[data-viewer-text]')
+  if (text) request('files/'+file.id+'/text').then(result=>{text.textContent=result.text}).catch(()=>showPreviewError())
+}
+
+function addPoint(event,canvas) {
+  const box=canvas.getBoundingClientRect()
+  return [Math.max(0,Math.min(1,(event.clientX-box.left)/box.width)),
+    Math.max(0,Math.min(1,(event.clientY-box.top)/box.height))]
+}
+
+dialog.addEventListener('pointerdown',event=>{
+  if (busy || !viewer?.editing || !event.target.matches('.marking canvas') ||
+      !dialog.querySelector('.viewer-media img')?.naturalWidth || event.button!==0) return
+  if (stroke || viewer.strokes.length>=70) return
+  const canvas=event.target
+  event.preventDefault()
+  canvas.setPointerCapture(event.pointerId)
+  const points=[addPoint(event,canvas)]
+  stroke={pointer:event.pointerId,points}
+  viewer.strokes.push({color:marksColor,width:marksWidth,points})
+  viewer.dirty=true
+  paintViewer()
+})
+
+dialog.addEventListener('pointermove',event=>{
+  if (!stroke || stroke.pointer!==event.pointerId || stroke.points.length>=1000) return
+  const point=addPoint(event,event.target)
+  const previous=stroke.points.at(-1)
+  if (Math.hypot(point[0]-previous[0],point[1]-previous[1])<.002) return
+  stroke.points.push(point)
+  paintViewer()
+})
+for (const name of ['pointerup','pointercancel','lostpointercapture']) {
+  dialog.addEventListener(name,event=>{if (stroke?.pointer===event.pointerId) stroke=undefined})
+}
+
+function exportImage(file,page) {
+  const img=dialog.querySelector('.viewer-media img')
+  if (!img?.naturalWidth) {showPreviewError();return}
+  const output=document.createElement('canvas')
+  const scale=Math.min(1,2400/Math.max(img.naturalHeight,img.naturalWidth))
+  output.width=Math.max(1,Math.round(img.naturalWidth*scale))
+  output.height=Math.max(1,Math.round(img.naturalHeight*scale))
+  const marks=document.createElement('canvas')
+  marks.width=output.width
+  marks.height=output.height
+  drawMarks(marks,viewer.strokes)
+  const ctx=output.getContext('2d')
+  ctx.drawImage(img,0,0,output.width,output.height)
+  ctx.drawImage(marks,0,0)
+  output.toBlob(blob=>{
+    if (!blob) return
+    const link=document.createElement('a')
+    link.href=URL.createObjectURL(blob)
+    link.download=file.name.replace(/\.[^.]+$/,'')+(file.pages?'-'+page:'')+'-marked.png'
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+  })
+}
+
+document.addEventListener('click',async event=>{
+  const tab=event.target.closest('[data-tab]')?.dataset.tab
+  if (tab) {changeTab(tab);return}
+  const control=event.target.closest('[data-action]')
+  if (!control || busy) return
+  const {action,id,occurrence}=control.dataset
+  const slot=slotBy(id)
+  const task=taskBy(id)
+  if (action==='showTasks') changeTab('tasks')
+  else if (action==='addSlot'||action==='editSlot') slotForm(slot)
+  else if (action==='addTask'||action==='editTask') taskForm(task)
+  else if (action==='editNote'&&slot) noteForm(slot)
+  else if (action==='previewNote'&&slot) previewNote(slot)
+  else if (action==='closeDialog') closeDialog()
+  else if ((action==='upload'||action==='camera')&&slot) {
+    uploadSlot=slot.id
+    const input=action==='upload'?picker:camera
+    input.value=''
+    input.click()
+  } else if (action==='preview'&&slot) openDocument(slot)
+  else if (action==='saveScroll'&&viewer?.mode==='scroll') {
+    const anchor=scrollAnchor()
+    const current=slotBy(viewer.id)
+    if (anchor && await run(()=>patchSlot({...current,revision:viewer.revision},'scroll',anchor))) {
+      viewer.revision=slotBy(current.id).revision
+      const feedback=dialog.querySelector('[data-dialog-error]')
+      feedback.classList.remove('error')
+      feedback.textContent=t('scrollSaved')
+      feedback.hidden=false
+    }
+  } else if (action==='scrollPage'&&viewer?.mode==='scroll') {
+    const current=slotBy(viewer.id)
+    const file=current.files.find(file=>file.id===id)
+    if (file) openViewer(current,file,Number(control.dataset.page),scrollAnchor())
+  } else if (action==='backToScroll'&&viewer?.scrollBack) {
+    if (!viewer.dirty||confirm(t('unsavedMarks'))) openScroll(slotBy(viewer.id),viewer.scrollBack)
+  }
+  else if (action==='outdated'&&slot) void run(()=>patchSlot(slot,'outdated',{value:!slot.outdated}))
+  else if (action==='clear'&&slot&&confirm(t('confirmClear'))) void run(()=>patchSlot(slot,'clear'))
+  else if (action==='deleteSlot'&&slot&&confirm(t('confirmDelete'))) void run(()=>patchSlot(slot,'delete'))
+  else if (action==='complete'&&task) void run(()=>patchTask(task,'complete',{occurrence,today:currentDay}))
+  else if (action==='deleteTask'&&task&&confirm(t('deleteTaskPrompt'))) {
+    if (await run(()=>patchTask(task,'delete'))) closeDialog()
+  } else if (viewer) {
+    const {slot:current,file}=viewerFile()
+    if (!file) return
+    const {page}=viewer
+    if (action==='previous'&&page>1) openViewer(current,file,page-1)
+    if (action==='next'&&page<file.pages) openViewer(current,file,page+1)
+    if (action==='startMarks') {viewer.editing=true;renderViewer()}
+    if (action==='undoMark') {if (viewer.strokes.pop()) viewer.dirty=true;paintViewer()}
+    if (action==='eraseMarks') {if (viewer.strokes.length) viewer.dirty=true;viewer.strokes=[];paintViewer()}
+    if (action==='exportImage') exportImage(file,page)
+    if (action==='saveMarks') {
+      const updated=await run(()=>patchSlot({...current,revision:viewer.revision},'marks',{file:file.id,page,strokes:viewer.strokes}))
+      if (updated) openViewer(slotBy(current.id),file,page)
+    }
+    if (action==='currentFile'||action==='currentPage') {
+      if (await run(()=>patchSlot(current,action,{file:file.id,page}))) openViewer(slotBy(current.id),file,page)
+    }
+    if (action==='removeFile'&&confirm(t('confirmRemove'))) {
+      if (await run(()=>patchSlot(current,'removeFile',{file:file.id}))) {
+        const updated=slotBy(current.id)
+        if (updated.files.length) openViewer(updated)
+        else closeDialog()
+      }
+    }
+  }
+})
+
+dialog.addEventListener('cancel',event=>{event.preventDefault();closeDialog()})
+for (const input of [picker,camera]) {
+  input.addEventListener('change',()=>void addFiles(slotBy(uploadSlot),[...input.files]))
+}
+
+document.addEventListener('change',event=>{
+  const {id,value,name}=event.target
+  if (id==='language'&&Object.hasOwn(languages,value)) {
+    language=value
+    t=translator(language)
+    try {localStorage.setItem('noticeboard-language',language)} catch {}
+    render()
+  }
+  if (name==='frequency') {
+    for (const part of dialog.querySelectorAll('[data-schedule-part]')) part.disabled=part.hidden=part.dataset.schedulePart!==value
+    const time=dialog.querySelector('[data-schedule-time]')
+    time.disabled=time.hidden=value==='off'
+  }
+  if (name==='kind'&&event.target.closest('[data-form="slot"]')) {
+    const notes=dialog.querySelector('[name="note"]').closest('label')
+    notes.hidden=value!=='note'
+  }
+  if (name==='kind'&&event.target.closest('[data-form="task"]')) {
+    for (const kind of ['once','monthly']) {
+      const fields=dialog.querySelector('[data-'+kind+']')
+      fields.disabled=fields.hidden=value!==kind
+    }
+  }
+  if (id==='preview-file'&&viewer) {
+    const slot=slotBy(viewer.id)
+    const file=slot.files.find(file=>file.id===value)
+    if (file) openViewer(slot,file,file.id===slot.currentFile?slot.currentPage:1)
+  }
+  if (id==='marks-color'&&Object.hasOwn(tones,value)) marksColor=value
+  if (id==='marks-width') marksWidth=Number(value)
+})
+
+dialog.addEventListener('submit',async event=>{
+  event.preventDefault()
+  const form=event.target
+  const values=new FormData(form)
+  const data=Object.fromEntries(values)
+  const id=form.dataset.id
+  let work
+  if (form.dataset.form==='slot') {
+    data.schedule=scheduleFrom(values)
+    data.column=Number(data.column)
+    data.row=Number(data.row)
+    work=id?()=>patchSlot(slotBy(id),'edit',data):()=>change('slots','POST',data)
+  } else if (form.dataset.form==='note') {
+    const slot=slotBy(id)
+    if (slot.files.length&&!confirm(t('confirmReplace'))) return
+    work=()=>patchSlot(slot,'note',{note:data.note,replace:true})
+  } else if (form.dataset.form==='task') {
+    data.today=currentDay
+    if (data.kind==='monthly') {
+      data.startDay=Number(data.startDay)
+      data.dueDay=Number(data.dueDay)
+    }
+    work=id?()=>patchTask(taskBy(id),'edit',data):()=>change('tasks','POST',data)
+  }
+  if (work&&await run(work)) closeDialog(true)
+})
+
+view.addEventListener('dragover',event=>{
+  const card=event.target.closest('[data-slot]')
+  if (card&&event.dataTransfer.types.includes('Files')) {
+    event.preventDefault()
+    event.dataTransfer.dropEffect='copy'
+    card.classList.add('receiving')
+  }
+})
+view.addEventListener('dragleave',event=>{
+  const card=event.target.closest('[data-slot]')
+  if (card&&!card.contains(event.relatedTarget)) card.classList.remove('receiving')
+})
+window.addEventListener('drop',event=>{
+  if (!event.dataTransfer.types.includes('Files')) return
+  event.preventDefault()
+  const card=event.target.closest('[data-slot]')
+  if (card) {
+    card.classList.remove('receiving')
+    void addFiles(slotBy(card.dataset.slot),[...event.dataTransfer.files])
+  }
+})
+window.addEventListener('dragover',event=>{
+  if (event.dataTransfer.types.includes('Files')) event.preventDefault()
+})
+
+render()
+void refresh().catch(()=>report('requestFailed',true))
+setInterval(()=>{
+  const day=todayISO()
+  const minute=Math.floor(Date.now()/60000)
+  const dayChanged=day!==currentDay
+  if (dayChanged || (activeTab==='now' && minute!==nowMinute)) {currentDay=day;render()}
+  nowMinute=minute
+  if (!document.hidden&&!busy&&!dialog.open) void refresh().catch(()=>report('requestFailed',true))
+},15000)
