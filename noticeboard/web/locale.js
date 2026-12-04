@@ -131,7 +131,6 @@ const labels = {
   deleteTask:['Delete deadline','Usuń termin','Aufgabe löschen'],
   deleteTaskPrompt:['Delete this deadline and its completion history?','Usunąć ten termin i historię wykonania?','Aufgabe und Abschlussverlauf löschen?'],
   repeatHint:['If the due day is earlier than the start day, it falls in the next month. Shorter months use their last day.','Jeśli dzień terminu jest wcześniejszy niż dzień rozpoczęcia, przypada w następnym miesiącu. W krótszych miesiącach używany jest ostatni dzień.','Liegt der Fälligkeitstag vor dem Starttag, gilt der Folgemonat. Kürzere Monate nutzen ihren letzten Tag.'],
-  install:['Add to Home Assistant','Dodaj do Home Assistant','Zu Home Assistant hinzufügen'],
   support:['Buy me a coffee','Buy me a coffee','Buy me a coffee'],
   guidePlace:['Create a place for a schedule','Utwórz miejsce na grafik','Platz für einen Plan anlegen'],
   guidePlaceText:['Choose a name, column and position. Drop in a file, choose it from your phone or use the camera. You can also write a text note. Clearing a place keeps its position and last format.','Wybierz nazwę, kolumnę i pozycję. Przeciągnij plik, wybierz go z telefonu lub użyj aparatu. Możesz też wpisać notatkę. Wyczyszczenie miejsca zachowuje jego pozycję i ostatni format.','Wähle Name, Spalte und Position. Ziehe eine Datei hinein, wähle sie auf dem Handy oder nutze die Kamera. Du kannst auch eine Notiz schreiben. Beim Leeren bleiben Position und letztes Format erhalten.'],

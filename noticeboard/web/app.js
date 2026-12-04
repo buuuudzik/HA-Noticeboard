@@ -15,8 +15,6 @@ const status = document.querySelector('#status')
 const dialog = document.querySelector('#dialog')
 const picker = document.querySelector('#files')
 const camera = document.querySelector('#camera')
-const repository = 'https://github.com/buuuudzik/HA-Noticeboard'
-const install = 'https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=' + encodeURIComponent(repository)
 const accept = '.pdf,.txt,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.avif'
 picker.accept = accept
 const marksColors = Object.keys(tones)
@@ -76,7 +74,6 @@ const iconPaths = {
   right:'m9 6 6 6-6 6',
   trash:'M4 6h16M9 6V3h6v3m3 0-1 14H7L6 6',
   undo:'M9 5 4 10l5 5m-5-5h10a5 5 0 0 1 0 10h-2',
-  home:'m3 11 9-7 9 7v9h-6v-6H9v6H3z',
   coffee:'M4 5h13v9a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM17 7h2a2 2 0 0 1 0 4h-2M3 21h16',
 }
 const actionIcons = {
@@ -92,7 +89,7 @@ const button = (action,label,{id='',className='',disabled=false,title=''} = {}) 
   `<button type="button" class="${className}" data-action="${action}" data-id="${id}" ${disabled?'disabled':''}
     ${title?`title="${escape(t(title))}"`:''}>${icon(actionIcons[action])}${escape(t(label))}</button>`
 const actionLink = (url,label,className='secondary') =>
-  `<a class="${className}" href="${escape(url)}" target="_blank" rel="noopener noreferrer">${icon(label==='install'?'home':'coffee')}${escape(t(label))}</a>`
+  `<a class="${className}" href="${escape(url)}" target="_blank" rel="noopener noreferrer">${icon('coffee')}${escape(t(label))}</a>`
 const option = (value,label,selected) => `<option value="${value}" ${value===selected?'selected':''}>${escape(label)}</option>`
 const field = (label,html) => `<label class="field"><span>${escape(t(label))}</span>${html}</label>`
 
@@ -262,7 +259,6 @@ function guideView() {
 function settingsView() {
   return `<div class="page-head"><h1>${escape(t('settings'))}</h1></div><section class="settings">
     ${field('language',`<select id="language">${option('auto',t('languageAuto'),preference)}${Object.entries(languages).map(([key,label])=>option(key,label,preference)).join('')}</select>`)}
-    <div class="actions">${actionLink(install,'install','primary')}</div>
   </section>
   <section class="settings about-panel">
     <h2>${escape(t('aboutTitle'))}</h2>
