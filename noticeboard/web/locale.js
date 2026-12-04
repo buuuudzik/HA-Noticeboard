@@ -1,4 +1,26 @@
 export const languages = {en:'English', pl:'Polski', de:'Deutsch'}
+export function resolveLanguage(preference,homeLanguage) {
+  if (Object.hasOwn(languages,preference)) return preference
+  const code = typeof homeLanguage === 'string' ? homeLanguage.trim().toLowerCase().split(/[-_]/)[0] : ''
+  return Object.hasOwn(languages,code) ? code : 'en'
+}
+
+export function homeAssistantLanguage(frame = window) {
+  let documentLanguage
+  try {
+    while (frame.parent && frame.parent !== frame) {
+      frame = frame.parent
+      const document = frame.document
+      const hass = document.querySelector('home-assistant')?.hass
+      if (hass?.locale?.language || hass?.language) return hass.locale?.language || hass.language
+      documentLanguage = document.documentElement.lang || documentLanguage
+    }
+  } catch {
+    // Standalone or cross-origin embeds may not expose the Home Assistant frontend.
+  }
+  return documentLanguage
+}
+
 const labels = {
   board:['Board','Tablica','Pinnwand'],
   now:['Now','Teraz','Jetzt'],
@@ -21,6 +43,7 @@ const labels = {
   guide:['Guide','Instrukcja','Anleitung'],
   settings:['Settings','Ustawienia','Einstellungen'],
   language:['Interface language','Język interfejsu','Sprache'],
+  languageAuto:['As in Home Assistant','Jak w Home Assistant','Wie in Home Assistant'],
   newSlot:['Add a place','Dodaj miejsce','Platz hinzufügen'],
   newTask:['Add a deadline','Dodaj termin','Aufgabe hinzufügen'],
   title:['Title','Nazwa','Titel'],

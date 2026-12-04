@@ -139,3 +139,8 @@ fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
 .weekdays { display: flex; flex-wrap: wrap; gap: .45rem .65rem; }
 .weekday { display: inline-flex; gap: .25rem; align-items: center; }
 .weekday input { width: auto; }
+
+.icon { display: inline-block; flex: none; width: 1.08em; height: 1.08em; fill: none; stroke: currentColor;
+  stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+button:has(.icon), a:has(.icon), .type-label { gap: .34rem; }
+.type-label { display: flex; align-items: center; }

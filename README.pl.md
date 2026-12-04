@@ -17,7 +17,7 @@ Więcej zrzutów jest w [angielskim README](README.md#screenshots).
 ## Instalacja i pierwsze użycie
 
 1. Dodaj repozytorium powyższym przyciskiem w Home Assistant OS z Supervisorem. Zainstaluj i uruchom **Noticeboard**, a potem otwórz panel dodatku.
-2. Domyślny język to angielski. W **Settings** możesz wybrać **Polski** lub **Deutsch**.
+2. Noticeboard automatycznie używa polskiego, angielskiego lub niemieckiego z Home Assistanta. Jeśli język jest niedostępny albo nieobsługiwany, używa angielskiego. W **Ustawieniach** możesz wybrać język ręcznie.
 3. Na **Tablicy** wybierz **Dodaj miejsce**, podaj nazwę, kolumnę i pozycję. Wpisz notatkę, przeciągnij plik, wybierz go z telefonu lub użyj **Aparatu**.
 4. W edycji miejsca wybierz **Strona po stronie** albo **Ciągłe przewijanie**. W trybie przewijania **Zapisz pozycję przewijania** zapamiętuje miejsce odczytu. Przy kilku PDF-ach wybierz plik w podglądzie i kliknij **Ustaw jako bieżący**. Przy pojedynczym PDF-ie przejdź do właściwej strony i wybierz **Zapisz jako stronę startową**.
 5. Na zdjęciu lub stronie dokumentu wybierz **Zaznacz**, narysuj kreskę palcem lub myszą i zapisz. Możesz też pobrać oznaczoną stronę jako PNG. Oryginał jest nadal dostępny do pobrania.

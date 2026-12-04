@@ -1,4 +1,4 @@
-import {languages,translator} from './locale.js'
+import {homeAssistantLanguage,languages,resolveLanguage,translator} from './locale.js'
 import {drawMarks,taskLists,todayISO,tones,visibleNow} from './board.js'
 
 const view = document.querySelector('#view')
@@ -14,10 +14,23 @@ const marksColors = Object.keys(tones)
 const kinds = ['note','pdf','image','word','excel','text']
 const escape = value => String(value ?? '').replace(/[&<>"']/g,char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char])
 
-let language = 'en'
-try {language = localStorage.getItem('noticeboard-language') || 'en'} catch {}
-if (!Object.hasOwn(languages,language)) language = 'en'
+const languageKey = 'noticeboard-language'
+let preference = 'auto'
+try {
+  const saved = localStorage.getItem(languageKey)
+  if (Object.hasOwn(languages,saved)) preference = saved
+} catch {}
+let language = resolveLanguage(preference,homeAssistantLanguage())
 let t = translator(language)
+
+function syncLanguage() {
+  const next = resolveLanguage(preference,homeAssistantLanguage())
+  if (next === language) return false
+  language = next
+  t = translator(language)
+  return true
+}
+
 let activeTab = 'board'
 let state = {slots:[],tasks:[]}, ready = false, busy = false
 let uploadSlot, viewer, stroke, dialogReturn
@@ -29,11 +42,47 @@ const urlFor = (file,action,page = 1) => `./api/files/${file.id}/${action}?page=
 const formatDate = value => new Intl.DateTimeFormat(language,{dateStyle:'medium',timeZone:'UTC'}).format(new Date(value+'T12:00:00Z'))
 const isRaster = file => file && (file.kind === 'image' || file.pages)
 const canMark = file => Boolean(isRaster(file))
+const iconPaths = {
+  board:'M3 4h18v16H3zM3 10h18M10 10v10',
+  now:'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0',
+  tasks:'M5 5h14v16H5zM9 5V3h6v2M8 11l2 2 5-5m-7 9h8',
+  guide:'M3 5h6a3 3 0 0 1 3 3v13a3 3 0 0 0-3-3H3zM21 5h-6a3 3 0 0 0-3 3v13a3 3 0 0 1 3-3h6z',
+  settings:'M4 6h7m4 0h5M4 12h2m4 0h10M4 18h10m4 0h2M11 4v4m-5 2v4m8 2v4',
+  plus:'M12 5v14M5 12h14',
+  upload:'M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4',
+  camera:'M3 7h4l2-3h6l2 3h4v13H3zM15 13a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  image:'M3 4h18v16H3zM3 16l5-5 4 4 3-3 6 6M16 8h.01',
+  document:'M5 3h9l5 5v13H5zM14 3v6h5M8 13h8m-8 4h8',
+  excel:'M4 4h16v16H4zM4 9h16M4 14h16m-11-5v11m6-11v11',
+  note:'M4 4h16v12l-4 4H4zM20 16h-4v4M8 8h8m-8 4h6',
+  edit:'M4 16 15 5l4 4L8 20H4zM13 7l4 4',
+  eye:'M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12zM14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+  mark:'m4 15 10-10 5 5L9 20H4zm7-8 5 5M3 21h18',
+  save:'M4 4h13l3 3v13H4zM8 4v6h8V4M8 20v-6h8v6',
+  download:'M12 4v12m-4-4 4 4 4-4M4 17v3h16v-3',
+  check:'m5 12 4 4L19 6',
+  close:'m6 6 12 12M6 18 18 6',
+  left:'m15 6-6 6 6 6',
+  right:'m9 6 6 6-6 6',
+  trash:'M4 6h16M9 6V3h6v3m3 0-1 14H7L6 6',
+  undo:'M9 5 4 10l5 5m-5-5h10a5 5 0 0 1 0 10h-2',
+  home:'m3 11 9-7 9 7v9h-6v-6H9v6H3z',
+  coffee:'M4 5h13v9a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM17 7h2a2 2 0 0 1 0 4h-2M3 21h16',
+}
+const actionIcons = {
+  addSlot:'plus',addTask:'plus',upload:'upload',camera:'camera',
+  editSlot:'edit',editTask:'edit',editNote:'edit',previewNote:'eye',startMarks:'mark',
+  exportImage:'download',saveMarks:'save',saveScroll:'save',currentFile:'check',currentPage:'save',
+  closeDialog:'close',previous:'left',next:'right',backToScroll:'left',
+  clear:'trash',deleteSlot:'trash',deleteTask:'trash',removeFile:'trash',undoMark:'undo',eraseMarks:'trash',
+}
+const typeIcons = {note:'note',pdf:'document',image:'image',word:'document',excel:'excel',text:'document'}
+const icon = name => iconPaths[name] ? `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${iconPaths[name]}"></path></svg>` : ''
 const button = (action,label,{id='',className='',disabled=false,title=''} = {}) =>
   `<button type="button" class="${className}" data-action="${action}" data-id="${id}" ${disabled?'disabled':''}
-    ${title?`title="${escape(t(title))}"`:''}>${escape(t(label))}</button>`
+    ${title?`title="${escape(t(title))}"`:''}>${icon(actionIcons[action])}${escape(t(label))}</button>`
 const actionLink = (url,label,className='secondary') =>
-  `<a class="${className}" href="${escape(url)}" target="_blank" rel="noopener noreferrer">${escape(t(label))}</a>`
+  `<a class="${className}" href="${escape(url)}" target="_blank" rel="noopener noreferrer">${icon(label==='install'?'home':'coffee')}${escape(t(label))}</a>`
 const option = (value,label,selected) => `<option value="${value}" ${value===selected?'selected':''}>${escape(label)}</option>`
 const field = (label,html) => `<label class="field"><span>${escape(t(label))}</span>${html}</label>`
 
@@ -108,7 +157,7 @@ function notice(slot) {
   const hasContent = Boolean(slot.note || file)
   return `<article class="notice notice-${slot.kind}${slot.outdated ? ' outdated' : ''}" data-slot="${slot.id}">
     <header class="notice-head">
-      <div><p class="type-label">${escape(t(slot.kind))}</p><h2>${escape(slot.title)}</h2></div>
+      <div><p class="type-label">${icon(typeIcons[slot.kind])}${escape(t(slot.kind))}</p><h2>${escape(slot.title)}</h2></div>
       <details class="slot-menu"><summary title="${escape(t('editSlot'))}" aria-label="${escape(t('editSlot'))}">⋯</summary>
         <div class="menu-items">
           ${button('editSlot','editSlot',{id:slot.id})}
@@ -148,7 +197,7 @@ function taskCard(item,mode) {
       ${late ? `<span class="overdue-label">${escape(t('overdue'))}</span>` : ''}</p>
     </div>
     <div class="task-actions">
-      ${mode === 'active' ? `<button type="button" class="primary" data-action="complete" data-id="${task.id}" data-occurrence="${start}">${escape(t('markDone'))}</button>` : ''}
+      ${mode === 'active' ? `<button type="button" class="primary" data-action="complete" data-id="${task.id}" data-occurrence="${start}">${icon('check')}${escape(t('markDone'))}</button>` : ''}
       ${mode !== 'completed' ? button('editTask','edit',{id:task.id}) : ''}
     </div>
   </article>`
@@ -202,7 +251,7 @@ function guideView() {
 
 function settingsView() {
   return `<div class="page-head"><h1>${escape(t('settings'))}</h1></div><section class="settings">
-    ${field('language',`<select id="language">${Object.entries(languages).map(([key,label])=>option(key,label,language)).join('')}</select>`)}
+    ${field('language',`<select id="language">${option('auto',t('languageAuto'),preference)}${Object.entries(languages).map(([key,label])=>option(key,label,preference)).join('')}</select>`)}
     <div class="actions">${actionLink(install,'install','primary')}${actionLink('https://buymeacoffee.com/buuuudzik','support','coffee')}</div>
   </section>`
 }
@@ -242,7 +291,7 @@ function populatePreviews() {
 function render() {
   document.documentElement.lang = language
   for (const item of document.querySelectorAll('[data-tab]')) {
-    item.textContent = t(item.dataset.tab)
+    item.innerHTML = icon(item.dataset.tab) + escape(t(item.dataset.tab))
     if (item.dataset.tab === activeTab) item.setAttribute('aria-current','page')
     else item.removeAttribute('aria-current')
   }
@@ -341,7 +390,7 @@ function slotForm(slot) {
     ${slot ? '' : field('kind',`<select name="kind">${kinds.map(key=>option(key,t(key),'note')).join('')}</select>`)}
     ${slot ? '' : field('notes','<textarea name="note" rows="4" maxlength="12000"></textarea>')}
     ${scheduleFields(slot?.schedule)}
-    <button class="primary" type="submit">${escape(t('save'))}</button>
+    <button class="primary" type="submit">${icon('save')}${escape(t('save'))}</button>
   </form>`)
 }
 
@@ -354,7 +403,7 @@ function previewNote(slot) {
 function noteForm(slot) {
   openDialog('noteEdit',`<form data-form="note" data-id="${slot.id}">
     ${field('notes',`<textarea name="note" rows="7" maxlength="12000" autofocus>${escape(slot.note)}</textarea>`)}
-    <button class="primary" type="submit">${escape(t('save'))}</button>
+    <button class="primary" type="submit">${icon('save')}${escape(t('save'))}</button>
   </form>`)
 }
 
@@ -374,7 +423,7 @@ function taskForm(task) {
       <p class="hint wide-field">${escape(t('repeatHint'))}</p>
     </fieldset>
     <div class="actions">
-      <button class="primary" type="submit">${escape(t('save'))}</button>
+      <button class="primary" type="submit">${icon('save')}${escape(t('save'))}</button>
       ${task ? button('deleteTask','deleteTask',{id:task.id,className:'danger'}) : ''}
     </div>
   </form>`)
@@ -509,7 +558,7 @@ function renderViewer() {
     <footer class="actions viewer-actions">
       ${!editing&&canMark(file) ? button('startMarks','annotation',{className:'primary',disabled:!viewer.loaded}) : ''}
       ${canMark(file) ? button('exportImage','exportImage') : ''}
-      <a class="secondary" href="${urlFor(file,'original')}">${escape(t('download'))}</a>
+      <a class="secondary" href="${urlFor(file,'original')}">${icon('download')}${escape(t('download'))}</a>
       ${!editing && slot.files.length>1 ? button('removeFile','remove',{className:'danger'}) : ''}
     </footer>`,true)
   const requested=viewer
@@ -657,11 +706,15 @@ for (const input of [picker,camera]) {
 
 document.addEventListener('change',event=>{
   const {id,value,name}=event.target
-  if (id==='language'&&Object.hasOwn(languages,value)) {
-    language=value
-    t=translator(language)
-    try {localStorage.setItem('noticeboard-language',language)} catch {}
+  if (id==='language'&&(value==='auto'||Object.hasOwn(languages,value))) {
+    preference=value
+    try {
+      if (value==='auto') localStorage.removeItem(languageKey)
+      else localStorage.setItem(languageKey,value)
+    } catch {}
+    syncLanguage()
     render()
+    document.querySelector('#language')?.focus()
   }
   if (name==='frequency') {
     for (const part of dialog.querySelectorAll('[data-schedule-part]')) part.disabled=part.hidden=part.dataset.schedulePart!==value
@@ -745,7 +798,8 @@ setInterval(()=>{
   const day=todayISO()
   const minute=Math.floor(Date.now()/60000)
   const dayChanged=day!==currentDay
-  if (dayChanged || (activeTab==='now' && minute!==nowMinute)) {currentDay=day;render()}
+  const languageChanged=!busy&&!dialog.open&&syncLanguage()
+  if (dayChanged || languageChanged || (activeTab==='now' && minute!==nowMinute)) {currentDay=day;render()}
   nowMinute=minute
   if (!document.hidden&&!busy&&!dialog.open) void refresh().catch(()=>report('requestFailed',true))
 },15000)

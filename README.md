@@ -31,7 +31,7 @@ A sample board with active schedules, a marked-up photo, a notice and a place re
 
 1. On Home Assistant OS with Supervisor, open the repository button above. You can also add `https://github.com/buuuudzik/HA-Noticeboard` from the app store’s repository menu.
 2. Install and start **Noticeboard**. Open the web UI or show it in the Home Assistant sidebar.
-3. Choose **Board** to add your first place, or open **Guide** for an in-app walkthrough. English is the default. **Settings** also offers Polish and German.
+3. Choose **Board** to add your first place, or open **Guide** for an in-app walkthrough. Noticeboard follows Home Assistant’s language when it is English, Polish or German. It falls back to English. You can override the language in **Settings**.
 
 For a local installation, copy the inner `noticeboard` directory (the one containing `config.yaml`) to the Supervisor `addons` directory. Refresh the app store to see it under local apps.
 
