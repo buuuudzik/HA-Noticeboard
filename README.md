@@ -64,4 +64,4 @@ node --test tests/schedule.test.mjs
 docker run --rm -v "$PWD/tests:/tests:ro" ha-noticeboard python /tests/test_noticeboard.py
 ```
 
-In a document preview, choose **Full screen** for a larger view, use the zoom buttons to read details and pan by swiping the page. **Previous highlight** and **Next highlight** jump to saved highlights, including across pages and files. Open **File order** to move documents up or down. The **−** and **+** page buttons follow that order across file boundaries.
+In a document preview, tap the full-screen icon in the top-right corner of the preview. Pinch with two fingers or use the zoom buttons, then swipe to pan the page. **Previous highlight** and **Next highlight** jump to saved highlights, including across pages and files. Open **File order** to move documents up or down. The **−** and **+** page buttons follow that order across file boundaries.

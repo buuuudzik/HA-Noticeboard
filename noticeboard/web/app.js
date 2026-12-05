@@ -86,7 +86,7 @@ const actionIcons = {
   addSlot:'plus',addTask:'plus',upload:'upload',camera:'camera',
   editSlot:'edit',editTask:'edit',editNote:'edit',previewNote:'eye',startMarks:'mark',
   exportImage:'download',saveMarks:'save',saveScroll:'save',currentFile:'check',currentPage:'save',
-  expandPreview:'expand',exitPreview:'shrink',zoomIn:'plus',zoomOut:'minus',previousMark:'left',nextMark:'right',
+  previewFullscreen:'expand',zoomReset:'shrink',expandPreview:'expand',exitPreview:'shrink',zoomIn:'plus',zoomOut:'minus',previousMark:'left',nextMark:'right',
   closeDialog:'close',previous:'left',next:'right',backToScroll:'left',
   clear:'trash',deleteSlot:'trash',deleteTask:'trash',removeFile:'trash',undoMark:'undo',eraseMarks:'trash',
 }
@@ -95,6 +95,9 @@ const icon = name => iconPaths[name] ? `<svg class="icon" aria-hidden="true" vie
 const button = (action,label,{id='',className='',disabled=false,title=''} = {}) =>
   `<button type="button" class="${className}" data-action="${action}" data-id="${id}" ${disabled?'disabled':''}
     ${title?`title="${escape(t(title))}"`:''}>${icon(actionIcons[action])}${escape(t(label))}</button>`
+const iconButton = (action,label,{id='',className=''}={}) =>
+  `<button type="button" class="${className}" data-action="${action}" data-id="${id}"
+    aria-label="${escape(t(label))}" title="${escape(t(label))}">${icon(actionIcons[action])}</button>`
 const actionLink = (url,label,className='secondary') =>
   `<a class="${className}" href="${escape(url)}" target="_blank" rel="noopener noreferrer">${icon('coffee')}${escape(t(label))}</a>`
 const option = (value,label,selected) => `<option value="${value}" ${value===selected?'selected':''}>${escape(label)}</option>`
@@ -184,12 +187,12 @@ function notice(slot) {
     </header>
     ${slot.outdated ? `<p class="outdated-label">${escape(t('outdated'))}</p>` : ''}
     ${slot.note ? `<div class="note-text">${escape(slot.note)}</div>` : ''}
-    ${file ? `<button type="button" class="notice-preview" data-action="preview" data-id="${slot.id}" aria-label="${escape(t('preview')+' · '+file.name)}">
+    ${file ? `<div class="notice-preview-frame"><button type="button" class="notice-preview" data-action="preview" data-id="${slot.id}" aria-label="${escape(t('preview')+' · '+file.name)}">
       ${isRaster(file) ? noticeMedia(file,slot.currentPage) : '<span class="text-preview" data-text-preview></span>'}
       <span class="file-caption"><span>${escape(file.name)}</span>
         ${slot.files.length>1 ? `<small>${slot.files.length} PDF</small>` : ''}
         ${file.pages ? `<small>${escape(t('page'))} ${slot.currentPage} / ${file.pages}</small>` : ''}</span>
-    </button>` : ''}
+    </button>${isRaster(file) ? iconButton('previewFullscreen','expandPreview',{id:slot.id,className:'preview-corner'}) : ''}</div>` : ''}
     ${!hasContent ? `<div class="drop-area"><strong>${escape(t('emptySlot'))}</strong><span>${escape(t('drop'))}</span></div>` : ''}
     <div class="notice-actions">
       ${button('upload','upload',{id:slot.id})}
@@ -502,9 +505,9 @@ function paintViewer() {
   if (canvas?.width && viewer) drawMarks(canvas,viewer.strokes)
 }
 
-function openViewer(slot,file=slot.files.find(item=>item.id===slot.currentFile),page=slot.currentPage,scrollBack=viewer?.scrollBack,focusMark) {
+function openViewer(slot,file=slot.files.find(item=>item.id===slot.currentFile),page=slot.currentPage,scrollBack=viewer?.scrollBack,focusMark,full=viewer?.id===slot.id && viewer.full) {
   if (!file) return
-  viewer = {id:slot.id,fileId:file.id,page,strokes:[],editing:false,dirty:false,loaded:false,revision:slot.revision,scrollBack,full:viewer?.id===slot.id && viewer.full,zoom:1,focusMark}
+  viewer = {id:slot.id,fileId:file.id,page,strokes:[],editing:false,dirty:false,loaded:false,revision:slot.revision,scrollBack,full,zoom:1,focusMark}
   renderViewer()
   const requested = viewer
   if (canMark(file)) request(`files/${file.id}/marks?page=${page}`)
@@ -614,7 +617,7 @@ function updateViewerTools() {
   if (mark) mark.textContent=viewer.markIndex===undefined?'':`${viewer.markIndex+1} / ${viewer.strokes.length}`
 }
 
-function zoomViewer(zoom,center) {
+function zoomViewer(zoom,center,anchor) {
   const media=dialog.querySelector('.viewer-media')
   const image=media?.querySelector('.media')
   if (!image || !viewer.full || viewer.editing) return
@@ -622,9 +625,39 @@ function zoomViewer(zoom,center) {
   const y=center?.[1] ?? (media.scrollTop+media.clientHeight/2)/Math.max(1,image.offsetHeight)
   viewer.zoom=Math.min(5,Math.max(1,zoom))
   media.style.setProperty('--viewer-zoom',viewer.zoom*100+'%')
-  media.scrollLeft=image.offsetWidth*x-media.clientWidth/2
-  media.scrollTop=image.offsetHeight*y-media.clientHeight/2
+  media.scrollLeft=image.offsetWidth*x-(anchor?.[0] ?? media.clientWidth/2)
+  media.scrollTop=image.offsetHeight*y-(anchor?.[1] ?? media.clientHeight/2)
   updateViewerTools()
+}
+
+function bindPinch(media,img) {
+  let pinch
+  function measure(touches) {
+    const [first,second]=touches
+    const box=media.getBoundingClientRect()
+    return {
+      distance:Math.hypot(first.clientX-second.clientX,first.clientY-second.clientY),
+      anchor:[(first.clientX+second.clientX)/2-box.left,(first.clientY+second.clientY)/2-box.top],
+    }
+  }
+  media.addEventListener('touchstart',event=>{
+    if (event.touches.length!==2 || !img.naturalWidth) return
+    const {distance,anchor}=measure(event.touches)
+    if (!distance) return
+    if (event.cancelable) event.preventDefault()
+    const image=img.closest('.media')
+    pinch={distance,zoom:viewer.zoom,center:[
+      (media.scrollLeft+anchor[0])/image.offsetWidth,
+      (media.scrollTop+anchor[1])/image.offsetHeight,
+    ]}
+  },{passive:false})
+  media.addEventListener('touchmove',event=>{
+    if (!pinch || event.touches.length!==2) return
+    if (event.cancelable) event.preventDefault()
+    const {distance,anchor}=measure(event.touches)
+    zoomViewer(pinch.zoom*distance/pinch.distance,pinch.center,anchor)
+  },{passive:false})
+  for (const type of ['touchend','touchcancel']) media.addEventListener(type,()=>{pinch=undefined})
 }
 
 function revealMark() {
@@ -667,8 +700,8 @@ function renderViewer() {
   const {slot,file} = viewerFile()
   if (!slot || !file) {closeDialog();return}
   const {page,editing} = viewer
-  openDialog(editing?'annotationTitle':'preview',`
-    <div class="preview-head">
+  const compact = viewer.full && isRaster(file) && !editing
+  const fileControls = `<div class="preview-head">
       ${slot.files.length>1&&!editing ? field('pdf',`<select id="preview-file">${slot.files.map(item=>
         option(item.id,item.name+(item.id===slot.currentFile?' · '+t('currentFile'):''),file.id)).join('')}</select>`) :
         `<p class="file-name">${escape(file.name)}</p>`}
@@ -678,12 +711,19 @@ function renderViewer() {
 
         ${file.kind==='pdf'&&slot.files.length===1&&slot.currentPage!==page&&!editing ? button('currentPage','setCurrentPage') : ''}
       </div>
-    </div>
+    </div>${!editing ? fileOrder(slot) : ''}`
+  const fileActions = `<footer class="actions viewer-actions">
+      ${!editing&&canMark(file) ? button('startMarks','annotation',{className:'primary',disabled:!viewer.loaded}) : ''}
+      ${canMark(file) ? button('exportImage','exportImage') : ''}
+      <a class="secondary" href="${urlFor(file,'original')}">${icon('download')}${escape(t('download'))}</a>
+      ${!editing && slot.files.length>1 ? button('removeFile','remove',{className:'danger'}) : ''}
+    </footer>`
+  openDialog(editing?'annotationTitle':'preview',`
+    ${compact ? '' : fileControls}
     ${!editing && ((file.pages ?? 1)>1 || slot.files.length>1) ? pageNavigation(
       adjacentPage(slot.files,file.id,page,-1),adjacentPage(slot.files,file.id,page,1),
       [slot.files.length>1 ? `${t('filePosition')} ${slot.files.indexOf(file)+1} / ${slot.files.length}` : '',
         `${t('page')} ${page} / ${file.pages ?? 1}`].filter(Boolean).join(' · ')) : ''}
-    ${!editing ? fileOrder(slot) : ''}
     ${editing ? `<div class="annotation-tools">
       <fieldset class="mark-colors">
         <legend>${escape(t('color'))}</legend>
@@ -702,23 +742,21 @@ function renderViewer() {
       ${button('undoMark','undo')}${button('eraseMarks','erase')}${button('saveMarks','save',{className:'primary'})}
     </div>` : ''}
     ${!editing ? `<div class="actions preview-tools">
-      ${fullscreenButton()}
+      ${!isRaster(file) ? fullscreenButton() : ''}
       ${viewer.full && isRaster(file) ? `<div class="actions" role="group" aria-label="${escape(t('zoom'))}">
-        ${button('zoomOut','zoomOut')}<output data-zoom></output>${button('zoomIn','zoomIn')}${button('zoomReset','zoomReset')}
+        ${iconButton('zoomOut','zoomOut')}<output data-zoom></output>${iconButton('zoomIn','zoomIn')}${iconButton('zoomReset','zoomReset')}
       </div>` : ''}
       ${canMark(file) && (slot.files.some(item=>item.markedPages?.length) || viewer.strokes.length) ? `<div class="actions" role="group" aria-label="${escape(t('highlights'))}">
-        ${button('previousMark','previousMark')}<output data-mark-position aria-live="polite"></output>${button('nextMark','nextMark')}
+        ${compact ? icon('mark')+iconButton('previousMark','previousMark') : button('previousMark','previousMark')}<output data-mark-position aria-live="polite"></output>${compact ? iconButton('nextMark','nextMark') : button('nextMark','nextMark')}
       </div>` : ''}
     </div>` : ''}
-    <div class="viewer-media ${editing?'marking':''} ${viewer.full && isRaster(file) && !editing?'viewer-zoomable':''}" tabindex="0" role="region" aria-label="${escape(t('preview'))}">
-      ${isRaster(file) ? noticeMedia(file,page) : '<pre data-viewer-text></pre>'}
+    <div class="viewer-frame">
+      <div class="viewer-media ${editing?'marking':''} ${compact?'viewer-zoomable':''}" tabindex="0" role="region" aria-label="${escape(t('preview'))}">
+        ${isRaster(file) ? noticeMedia(file,page) : '<pre data-viewer-text></pre>'}
+      </div>
+      ${isRaster(file) && !editing ? iconButton(viewer.full?'exitPreview':'expandPreview',viewer.full?'exitPreview':'expandPreview',{className:'preview-corner'}) : ''}
     </div>
-    <footer class="actions viewer-actions">
-      ${!editing&&canMark(file) ? button('startMarks','annotation',{className:'primary',disabled:!viewer.loaded}) : ''}
-      ${canMark(file) ? button('exportImage','exportImage') : ''}
-      <a class="secondary" href="${urlFor(file,'original')}">${icon('download')}${escape(t('download'))}</a>
-      ${!editing && slot.files.length>1 ? button('removeFile','remove',{className:'danger'}) : ''}
-    </footer>`,true,viewer.full)
+    ${compact ? `<details class="fullscreen-file-tools"><summary>${escape(t('fileOptions'))} · ${escape(file.name)}</summary>${fileControls}${fileActions}</details>` : fileActions}`,true,viewer.full)
   const requested=viewer
   const img = dialog.querySelector('.viewer-media img')
   if (img) {
@@ -726,6 +764,7 @@ function renderViewer() {
     attachCanvas(img,canvas,viewer.strokes)
     img.closest('.media').insertAdjacentHTML('beforeend','<span class="highlight-focus" hidden aria-hidden="true"></span>')
     img.addEventListener('load',()=>{if (viewer===requested) {paintViewer();revealMark()}},{once:true})
+    if (compact) bindPinch(img.closest('.viewer-media'),img)
     if (!editing) {
       zoomViewer(viewer.zoom)
       revealMark()
@@ -811,7 +850,8 @@ document.addEventListener('click',async event=>{
     const input=action==='upload'?picker:camera
     input.value=''
     input.click()
-  } else if (action==='preview'&&slot) openDocument(slot)
+  } else if (action==='previewFullscreen'&&slot) openViewer(slot,undefined,undefined,null,undefined,true)
+  else if (action==='preview'&&slot) openDocument(slot)
   else if (action==='saveScroll'&&viewer?.mode==='scroll') {
     const anchor=scrollAnchor()
     const current=slotBy(viewer.id)

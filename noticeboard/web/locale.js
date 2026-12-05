@@ -22,6 +22,7 @@ export function homeAssistantLanguage(frame = window) {
 }
 
 const labels = {
+  fileOptions:['File options','Opcje pliku','Dateioptionen'],
   documentPages:['Document pages','Strony dokumentów','Dokumentseiten'],
   filePosition:['File','Plik','Datei'],
   fileOrder:['File order','Kolejność plików','Dateireihenfolge'],
