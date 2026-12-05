@@ -224,6 +224,13 @@ class Board:
                     self.select_first(slot)
                 elif (slot.get("scrollPosition") or {}).get("file") == file["id"]:
                     slot["scrollPosition"] = None
+            elif action == "reorderFiles":
+                order = data.get("files")
+                files = {file["id"]: file for file in slot["files"]}
+                require(isinstance(order, list) and len(order) == len(files)
+                        and all(isinstance(item, str) for item in order)
+                        and set(order) == set(files))
+                slot["files"] = [files[item] for item in order]
             elif action == "currentFile":
                 require(slot["kind"] == "pdf")
                 file = self.find(slot["files"], data.get("file"))

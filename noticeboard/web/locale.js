@@ -22,6 +22,20 @@ export function homeAssistantLanguage(frame = window) {
 }
 
 const labels = {
+  documentPages:['Document pages','Strony dokumentów','Dokumentseiten'],
+  filePosition:['File','Plik','Datei'],
+  fileOrder:['File order','Kolejność plików','Dateireihenfolge'],
+  moveFileEarlier:['Move up','W górę','Nach oben'],
+  moveFileLater:['Move down','W dół','Nach unten'],
+  expandPreview:['Full screen','Pełny ekran','Vollbild'],
+  exitPreview:['Exit full screen','Zakończ pełny ekran','Vollbild beenden'],
+  zoom:['Zoom','Powiększenie','Zoom'],
+  zoomIn:['Zoom in','Powiększ','Vergrößern'],
+  zoomOut:['Zoom out','Pomniejsz','Verkleinern'],
+  zoomReset:['Fit width','Dopasuj szerokość','An Breite anpassen'],
+  highlights:['Highlights','Zaznaczenia','Markierungen'],
+  previousMark:['Previous highlight','Poprzednie zaznaczenie','Vorherige Markierung'],
+  nextMark:['Next highlight','Następne zaznaczenie','Nächste Markierung'],
   "aboutTitle": ["About Noticeboard", "O aplikacji Noticeboard", "Über Noticeboard"],
   "aboutVersion": ["Version", "Wersja", "Version"],
   "aboutDescription": ["A shared board for announcements, schedules and deadlines in Home Assistant.", "Wspólna tablica na ogłoszenia, grafiki i terminy w Home Assistant.", "Eine gemeinsame Pinnwand für Mitteilungen, Pläne und Termine in Home Assistant."],

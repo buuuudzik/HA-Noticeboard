@@ -32,3 +32,5 @@ W edycji miejsca rozwiń **Pokazuj w zakładce Teraz**. Możesz wybrać na przyk
 W zakładce **Terminy** możesz dodać zadanie jednorazowe lub miesięczne. Dla „Wydrukuj sprawozdanie” wybierz dzień rozpoczęcia **30** i dzień terminu **6**. Zadanie pojawi się 30. dnia miesiąca. Termin przypada 6. dnia następnego miesiąca. Po terminie zadanie zostanie na tablicy jako zaległe, aż je odhaczysz. W krótszym miesiącu aplikacja użyje jego ostatniego dnia.
 
 Jedno miejsce może mieć do 12 PDF-ów albo pojedyncze zdjęcie, plik Word, Excel lub TXT w UTF-8. PDF-y, Word, Excel i TXT wyświetlają się jako obrazy kolejnych stron. Limit to 40 MB na plik. Dane są przechowywane lokalnie przez dodatek. Użytkownicy z dostępem do panelu mogą edytować tablicę. Zobacz też **Instrukcję** w aplikacji.
+
+W podglądzie dokumentu wybierz **Pełny ekran**, aby powiększyć stronę i przesuwać ją palcem. **Poprzednie zaznaczenie** i **Następne zaznaczenie** przenoszą do zapisanych zaznaczeń, również na innych stronach i w kolejnych plikach. W sekcji **Kolejność plików** możesz przesuwać dokumenty w górę lub w dół. Przyciski **−** i **+** przechodzą kolejno przez wszystkie strony w ustalonej kolejności.

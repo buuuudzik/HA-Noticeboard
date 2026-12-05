@@ -1,5 +1,5 @@
 import {homeAssistantLanguage,languages,resolveLanguage,translator} from './locale.js'
-import {drawMarks,taskLists,todayISO,tones,visibleNow} from './board.js'
+import {adjacentPage,drawMarks,markCenter,nextMarkedPage,taskLists,todayISO,tones,visibleNow} from './board.js'
 
 let aboutVersion = '—'
 void fetch('./api/version').then(async response => {
@@ -73,6 +73,9 @@ const iconPaths = {
   download:'M12 4v12m-4-4 4 4 4-4M4 17v3h16v-3',
   check:'m5 12 4 4L19 6',
   close:'m6 6 12 12M6 18 18 6',
+  expand:'M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6',
+  shrink:'M3 9h6V3m12 6h-6V3M3 15h6v6m12-6h-6v6',
+  minus:'M5 12h14',
   left:'m15 6-6 6 6 6',
   right:'m9 6 6 6-6 6',
   trash:'M4 6h16M9 6V3h6v3m3 0-1 14H7L6 6',
@@ -83,6 +86,7 @@ const actionIcons = {
   addSlot:'plus',addTask:'plus',upload:'upload',camera:'camera',
   editSlot:'edit',editTask:'edit',editNote:'edit',previewNote:'eye',startMarks:'mark',
   exportImage:'download',saveMarks:'save',saveScroll:'save',currentFile:'check',currentPage:'save',
+  expandPreview:'expand',exitPreview:'shrink',zoomIn:'plus',zoomOut:'minus',previousMark:'left',nextMark:'right',
   closeDialog:'close',previous:'left',next:'right',backToScroll:'left',
   clear:'trash',deleteSlot:'trash',deleteTask:'trash',removeFile:'trash',undoMark:'undo',eraseMarks:'trash',
 }
@@ -345,9 +349,10 @@ function changeTab(tab) {
   render()
 }
 
-function openDialog(label,body,wide=false) {
+function openDialog(label,body,wide=false,full=false) {
   if (!dialog.open) dialogReturn = document.activeElement
   dialog.classList.toggle('wide',wide)
+  dialog.classList.toggle('full-preview',full)
   dialog.innerHTML = `<header class="dialog-head"><h2 id="dialog-title">${escape(t(label))}</h2>
     ${button('closeDialog','close')}</header><p data-dialog-error class="error" role="alert" hidden></p>${body}`
   if (!dialog.open) dialog.showModal()
@@ -360,6 +365,7 @@ function closeDialog(force=false) {
   viewer = undefined
   stroke = undefined
   dialog.close()
+  dialog.classList.remove('full-preview')
   if (dialogReturn?.isConnected) dialogReturn.focus()
 }
 
@@ -496,9 +502,9 @@ function paintViewer() {
   if (canvas?.width && viewer) drawMarks(canvas,viewer.strokes)
 }
 
-function openViewer(slot,file=slot.files.find(item=>item.id===slot.currentFile),page=slot.currentPage,scrollBack=viewer?.scrollBack) {
+function openViewer(slot,file=slot.files.find(item=>item.id===slot.currentFile),page=slot.currentPage,scrollBack=viewer?.scrollBack,focusMark) {
   if (!file) return
-  viewer = {id:slot.id,fileId:file.id,page,strokes:[],editing:false,dirty:false,loaded:false,revision:slot.revision,scrollBack}
+  viewer = {id:slot.id,fileId:file.id,page,strokes:[],editing:false,dirty:false,loaded:false,revision:slot.revision,scrollBack,full:viewer?.id===slot.id && viewer.full,zoom:1,focusMark}
   renderViewer()
   const requested = viewer
   if (canMark(file)) request(`files/${file.id}/marks?page=${page}`)
@@ -509,6 +515,8 @@ function openViewer(slot,file=slot.files.find(item=>item.id===slot.currentFile),
       const markButton = dialog.querySelector('[data-action="startMarks"]')
       if (markButton) markButton.disabled=false
       paintViewer()
+      updateViewerTools()
+      revealMark()
     }).catch(()=>showPreviewError())
 }
 
@@ -525,12 +533,14 @@ function scrollAnchor() {
 function openScroll(slot,anchor=slot.scrollPosition) {
   const items = slot.files.filter(isRaster)
   if (!items.length) {openViewer(slot);return}
-  viewer = {id:slot.id,mode:'scroll',revision:slot.revision}
+  viewer = {id:slot.id,mode:'scroll',revision:slot.revision,full:viewer?.id===slot.id && viewer.full}
   const defaultAnchor = {file:slot.currentFile,page:slot.currentPage,offset:0}
   const position = anchor ?? defaultAnchor
   openDialog('displayScroll',`
     <div class="preview-head"><p class="file-name">${escape(slot.title)}</p>
-      ${button('saveScroll','saveScroll',{className:'primary'})}</div>
+      <div class="actions">${button('saveScroll','saveScroll',{className:'primary'})}${fullscreenButton()}</div></div>
+    ${pageNavigation()}
+    ${fileOrder(slot)}
     <div class="scroll-doc" role="region" tabindex="0" aria-label="${escape(t('displayScroll'))}">
       ${items.map(file => Array.from({length:file.pages??1},(_,index) => {
         const page=index+1
@@ -540,7 +550,7 @@ function openScroll(slot,anchor=slot.scrollPosition) {
           <div class="scroll-image">${noticeMedia(file,page,{lazy:true,overlay:file.markedPages?.includes(page)})}</div>
         </article>`
       }).join('')).join('')}
-    </div>`,true)
+    </div>`,true,viewer.full)
   const scroller=dialog.querySelector('.scroll-doc')
   const pages=[...scroller.children]
   const target=pages.find(page=>page.dataset.file===position.file && Number(page.dataset.page)===position.page)
@@ -566,6 +576,93 @@ function showPreviewError() {
   if (issue) {issue.textContent=t('previewUnavailable');issue.hidden=false}
 }
 
+function pageNavigation(previous=true,next=true,position='') {
+  const step = (action,label,symbol,enabled) => `<button type="button" class="page-step" data-action="${action}"
+    aria-label="${escape(t(label))}" title="${escape(t(label))}" ${enabled?'':'disabled'}>${symbol}</button>`
+  return `<div class="actions page-navigation" role="group" aria-label="${escape(t('documentPages'))}">
+    ${step('previous','previous','−',previous)}
+    <span class="page-number" aria-live="polite">${escape(position || t('documentPages'))}</span>
+    ${step('next','next','+',next)}
+  </div>`
+}
+
+function fileOrder(slot) {
+  if (slot.files.length<2) return ''
+  return `<details class="file-order">
+    <summary>${escape(t('fileOrder'))}</summary>
+    <ol>${slot.files.map((file,index)=>`<li><div class="actions">
+      <span>${escape(file.name)}</span>
+      ${button('moveFileEarlier','moveFileEarlier',{id:file.id,disabled:index===0})}
+      ${button('moveFileLater','moveFileLater',{id:file.id,disabled:index===slot.files.length-1})}
+    </div></li>`).join('')}</ol>
+  </details>`
+}
+
+function fullscreenButton() {
+  const action=viewer.full?'exitPreview':'expandPreview'
+  return button(action,action)
+}
+
+function updateViewerTools() {
+  const meter=dialog.querySelector('[data-zoom]')
+  if (meter) {
+    meter.textContent=Math.round(viewer.zoom*100)+'%'
+    dialog.querySelector('[data-action="zoomOut"]').disabled=viewer.zoom<=1
+    dialog.querySelector('[data-action="zoomIn"]').disabled=viewer.zoom>=5
+  }
+  const mark=dialog.querySelector('[data-mark-position]')
+  if (mark) mark.textContent=viewer.markIndex===undefined?'':`${viewer.markIndex+1} / ${viewer.strokes.length}`
+}
+
+function zoomViewer(zoom,center) {
+  const media=dialog.querySelector('.viewer-media')
+  const image=media?.querySelector('.media')
+  if (!image || !viewer.full || viewer.editing) return
+  const x=center?.[0] ?? (media.scrollLeft+media.clientWidth/2)/Math.max(1,image.offsetWidth)
+  const y=center?.[1] ?? (media.scrollTop+media.clientHeight/2)/Math.max(1,image.offsetHeight)
+  viewer.zoom=Math.min(5,Math.max(1,zoom))
+  media.style.setProperty('--viewer-zoom',viewer.zoom*100+'%')
+  media.scrollLeft=image.offsetWidth*x-media.clientWidth/2
+  media.scrollTop=image.offsetHeight*y-media.clientHeight/2
+  updateViewerTools()
+}
+
+function revealMark() {
+  if (viewer?.focusMark===undefined || !viewer.loaded || !dialog.querySelector('.viewer-media img')?.naturalWidth) return
+  const index=viewer.focusMark<0 ? viewer.strokes.length-1 : viewer.focusMark
+  viewer.focusMark=undefined
+  const center=markCenter(viewer.strokes[index])
+  if (!center) return
+  viewer.markIndex=index
+  zoomViewer(Math.max(2.5,viewer.zoom),[center.x,center.y])
+  const marker=dialog.querySelector('.highlight-focus')
+  marker.style.left=center.x*100+'%'
+  marker.style.top=center.y*100+'%'
+  marker.hidden=false
+}
+
+function jumpMark(direction) {
+  const {slot,file}=viewerFile()
+  if (!slot || !file || !viewer.loaded) return
+  const index=viewer.markIndex===undefined
+    ? direction>0?0:viewer.strokes.length-1
+    : viewer.markIndex+direction
+  if (index>=0 && index<viewer.strokes.length) {
+    viewer.focusMark=index
+    if (!viewer.full) {viewer.full=true;renderViewer()}
+    else revealMark()
+    return
+  }
+  const target=nextMarkedPage(slot.files,file.id,viewer.page,direction)
+  if (target && (target.file.id!==file.id || target.page!==viewer.page)) {
+    viewer.full=true
+    openViewer(slot,target.file,target.page,viewer.scrollBack,direction>0?0:-1)
+  } else if (viewer.strokes.length) {
+    viewer.focusMark=direction>0?0:-1
+    revealMark()
+  }
+}
+
 function renderViewer() {
   const {slot,file} = viewerFile()
   if (!slot || !file) {closeDialog();return}
@@ -578,12 +675,15 @@ function renderViewer() {
       <div class="actions">
         ${viewer.scrollBack ? button('backToScroll','backToScroll') : ''}
         ${slot.files.length>1 && slot.currentFile!==file.id && !editing ? button('currentFile','setCurrentFile',{className:'primary'}) : ''}
-        ${file.pages&&!editing ? button('previous','previous',{disabled:page===1})+
-          `<span class="page-number">${escape(t('page'))} ${page} / ${file.pages}</span>`+
-          button('next','next',{disabled:page===file.pages}) : ''}
+
         ${file.kind==='pdf'&&slot.files.length===1&&slot.currentPage!==page&&!editing ? button('currentPage','setCurrentPage') : ''}
       </div>
     </div>
+    ${!editing && ((file.pages ?? 1)>1 || slot.files.length>1) ? pageNavigation(
+      adjacentPage(slot.files,file.id,page,-1),adjacentPage(slot.files,file.id,page,1),
+      [slot.files.length>1 ? `${t('filePosition')} ${slot.files.indexOf(file)+1} / ${slot.files.length}` : '',
+        `${t('page')} ${page} / ${file.pages ?? 1}`].filter(Boolean).join(' · ')) : ''}
+    ${!editing ? fileOrder(slot) : ''}
     ${editing ? `<div class="annotation-tools">
       <fieldset class="mark-colors">
         <legend>${escape(t('color'))}</legend>
@@ -601,7 +701,16 @@ function renderViewer() {
       </fieldset>
       ${button('undoMark','undo')}${button('eraseMarks','erase')}${button('saveMarks','save',{className:'primary'})}
     </div>` : ''}
-    <div class="viewer-media ${editing?'marking':''}">
+    ${!editing ? `<div class="actions preview-tools">
+      ${fullscreenButton()}
+      ${viewer.full && isRaster(file) ? `<div class="actions" role="group" aria-label="${escape(t('zoom'))}">
+        ${button('zoomOut','zoomOut')}<output data-zoom></output>${button('zoomIn','zoomIn')}${button('zoomReset','zoomReset')}
+      </div>` : ''}
+      ${canMark(file) && (slot.files.some(item=>item.markedPages?.length) || viewer.strokes.length) ? `<div class="actions" role="group" aria-label="${escape(t('highlights'))}">
+        ${button('previousMark','previousMark')}<output data-mark-position aria-live="polite"></output>${button('nextMark','nextMark')}
+      </div>` : ''}
+    </div>` : ''}
+    <div class="viewer-media ${editing?'marking':''} ${viewer.full && isRaster(file) && !editing?'viewer-zoomable':''}" tabindex="0" role="region" aria-label="${escape(t('preview'))}">
       ${isRaster(file) ? noticeMedia(file,page) : '<pre data-viewer-text></pre>'}
     </div>
     <footer class="actions viewer-actions">
@@ -609,13 +718,18 @@ function renderViewer() {
       ${canMark(file) ? button('exportImage','exportImage') : ''}
       <a class="secondary" href="${urlFor(file,'original')}">${icon('download')}${escape(t('download'))}</a>
       ${!editing && slot.files.length>1 ? button('removeFile','remove',{className:'danger'}) : ''}
-    </footer>`,true)
+    </footer>`,true,viewer.full)
   const requested=viewer
   const img = dialog.querySelector('.viewer-media img')
   if (img) {
     const canvas=dialog.querySelector('.viewer-media canvas')
     attachCanvas(img,canvas,viewer.strokes)
-    img.addEventListener('load',()=>{if (viewer===requested) paintViewer()},{once:true})
+    img.closest('.media').insertAdjacentHTML('beforeend','<span class="highlight-focus" hidden aria-hidden="true"></span>')
+    img.addEventListener('load',()=>{if (viewer===requested) {paintViewer();revealMark()}},{once:true})
+    if (!editing) {
+      zoomViewer(viewer.zoom)
+      revealMark()
+    }
     img.addEventListener('error',()=>{if (viewer===requested) showPreviewError()},{once:true})
   }
   const text = dialog.querySelector('[data-viewer-text]')
@@ -708,10 +822,48 @@ document.addEventListener('click',async event=>{
       feedback.textContent=t('scrollSaved')
       feedback.hidden=false
     }
+  } else if ((action==='moveFileEarlier'||action==='moveFileLater')&&viewer) {
+    const current=slotBy(viewer.id)
+    const files=current.files.map(file=>file.id)
+    const index=files.indexOf(id)
+    const target=index+(action==='moveFileEarlier'?-1:1)
+    if (index<0 || target<0 || target>=files.length) return
+    const anchor=scrollAnchor()
+    files.splice(index,1)
+    files.splice(target,0,id)
+    if (await run(()=>patchSlot({...current,revision:viewer.revision},'reorderFiles',{files}))) {
+      const updated=slotBy(current.id)
+      if (viewer.mode==='scroll') openScroll(updated,anchor)
+      else openViewer(updated,updated.files.find(file=>file.id===viewer.fileId),viewer.page)
+      dialog.querySelector('.file-order').open=true
+      const moved=dialog.querySelector(`[data-action="${action}"][data-id="${id}"]`)
+      if (moved?.disabled) moved.closest('li').querySelector('button:not(:disabled)')?.focus()
+      else moved?.focus()
+    }
+  } else if ((action==='previous'||action==='next')&&viewer?.mode==='scroll') {
+    const anchor=scrollAnchor()
+    const files=slotBy(viewer.id).files.filter(isRaster)
+    const target=anchor && adjacentPage(files,anchor.file,anchor.page,action==='next'?1:-1)
+    if (target) {
+      const scroller=dialog.querySelector('.scroll-doc')
+      const page=[...scroller.children].find(page=>page.dataset.file===target.file.id && Number(page.dataset.page)===target.page)
+      if (page) scroller.scrollTop=page.offsetTop
+    }
   } else if (action==='scrollPage'&&viewer?.mode==='scroll') {
     const current=slotBy(viewer.id)
     const file=current.files.find(file=>file.id===id)
     if (file) openViewer(current,file,Number(control.dataset.page),scrollAnchor())
+  } else if ((action==='expandPreview'||action==='exitPreview')&&viewer) {
+    const full=action==='expandPreview'
+    if (viewer.mode==='scroll') {
+      const anchor=scrollAnchor()
+      viewer.full=full
+      openScroll(slotBy(viewer.id),anchor)
+    } else {
+      Object.assign(viewer,{full,zoom:1,markIndex:undefined})
+      renderViewer()
+    }
+    dialog.querySelector(`[data-action="${full?'exitPreview':'expandPreview'}"]`)?.focus()
   } else if (action==='backToScroll'&&viewer?.scrollBack) {
     if (!viewer.dirty||confirm(t('unsavedMarks'))) openScroll(slotBy(viewer.id),viewer.scrollBack)
   }
@@ -725,8 +877,20 @@ document.addEventListener('click',async event=>{
     const {slot:current,file}=viewerFile()
     if (!file) return
     const {page}=viewer
-    if (action==='previous'&&page>1) openViewer(current,file,page-1)
-    if (action==='next'&&page<file.pages) openViewer(current,file,page+1)
+    if (action==='zoomIn') zoomViewer(viewer.zoom+.5)
+    if (action==='zoomOut') zoomViewer(viewer.zoom-.5)
+    if (action==='zoomReset') zoomViewer(1,[.5,0])
+    if (action==='previousMark') jumpMark(-1)
+    if (action==='nextMark') jumpMark(1)
+    if (action==='previous'||action==='next') {
+      const target=adjacentPage(current.files,file.id,page,action==='next'?1:-1)
+      if (target) {
+        openViewer(current,target.file,target.page)
+        const step=dialog.querySelector(`[data-action="${action}"]:not(:disabled)`)
+        const focus=step ?? dialog.querySelector('.page-step:not(:disabled)')
+        focus?.focus()
+      }
+    }
     if (action==='startMarks') {viewer.editing=true;renderViewer()}
     if (action==='undoMark') {if (viewer.strokes.pop()) viewer.dirty=true;paintViewer()}
     if (action==='eraseMarks') {if (viewer.strokes.length) viewer.dirty=true;viewer.strokes=[];paintViewer()}

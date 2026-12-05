@@ -149,6 +149,14 @@ class BoardTest(unittest.TestCase):
         restored = Board(self.temp.name).snapshot()["slots"][0]
         self.assertEqual(restored["scrollPosition"], {"file": first, "page": 2, "offset": .375})
         self.assertEqual([file["id"] for file in restored["files"]], [first, second])
+        slot = self.patch(slot, "reorderFiles", files=[second, first])
+        restored = Board(self.temp.name).snapshot()["slots"][0]
+        self.assertEqual([file["id"] for file in restored["files"]], [second, first])
+        self.assertEqual(restored["currentFile"], second)
+        self.assertEqual(restored["scrollPosition"], {"file": first, "page": 2, "offset": .375})
+        with self.assertRaises(HTTPError) as error:
+            self.patch(slot, "reorderFiles", files=[first, first])
+        self.assertEqual(error.exception.code, 400)
         slot = self.patch(slot, "clear")
         self.assertEqual((slot["kind"], slot["files"]), ("pdf", []))
         self.assertIsNone(slot["scrollPosition"])

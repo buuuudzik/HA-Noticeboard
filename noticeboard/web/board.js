@@ -96,3 +96,29 @@ export function drawMarks(canvas,strokes) {
   }
   g.globalAlpha = 1
 }
+
+export function nextMarkedPage(files,fileId,page,direction) {
+  const current=files.findIndex(file=>file.id===fileId)
+  const pages=files.flatMap((file,index)=>[...(file.markedPages ?? [])].sort((a,b)=>a-b)
+    .map(page=>({file,index,page})))
+  if (direction>0) return pages.find(item=>item.index>current || (item.index===current && item.page>page)) ?? pages[0]
+  return pages.findLast(item=>item.index<current || (item.index===current && item.page<page)) ?? pages.at(-1)
+}
+
+export function markCenter(stroke) {
+  if (!stroke?.points.length) return undefined
+  const x=stroke.points.map(point=>point[0])
+  const y=stroke.points.map(point=>point[1])
+  return {x:(Math.min(...x)+Math.max(...x))/2,y:(Math.min(...y)+Math.max(...y))/2}
+}
+
+
+export function adjacentPage(files,fileId,page,direction) {
+  const index=files.findIndex(file=>file.id===fileId)
+  if (index<0) return undefined
+  const file=files[index]
+  const next=page+direction
+  if (next>=1 && next<=(file.pages ?? 1)) return {file,page:next}
+  const neighbor=files[index+direction]
+  if (neighbor) return {file:neighbor,page:direction>0?1:neighbor.pages ?? 1}
+}

@@ -129,7 +129,7 @@ fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
 .readable-note { margin-block: .55rem .75rem; }
 .scroll-doc { position: relative; height: min(67dvh,46rem); overflow: auto; overscroll-behavior: contain; background: var(--surface); border: 1px solid var(--line); border-radius: .6rem; }
 .scroll-page { padding: .5rem; border-bottom: 1px solid var(--line); }
-.scroll-page:last-child { border-bottom: 0; }
+.scroll-page:last-child { border-bottom: 0; min-height: 100%; }
 .scroll-page header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .45rem; overflow-wrap: anywhere; }
 .scroll-image { display: grid; place-items: center; height: min(60dvh,40rem); margin-block-start: .45rem; background: var(--paper); border-radius: .35rem; }
 .scroll-image img { max-height: min(60dvh,40rem); }
@@ -168,3 +168,52 @@ button:has(.icon), a:has(.icon), .type-label { gap: .34rem; }
 .page-head-actions {display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
 .page-clock {display:inline-flex;align-items:center;gap:.4rem;padding:.35rem .65rem;border:1px solid var(--line);border-radius:.7rem;background:var(--paper);font-variant-numeric:tabular-nums}
 .clock-setting {display:flex;align-items:center;gap:.55rem;width:fit-content}
+
+dialog.full-preview[open] {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: 100dvh;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.full-preview .viewer-media,
+.full-preview .scroll-doc { flex: 1 1 auto; min-height: 9rem; }
+.full-preview .viewer-media pre { max-height: none; }
+.viewer-zoomable {
+  display: block;
+  width: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y pinch-zoom;
+}
+.viewer-zoomable .media {
+  display: block;
+  width: var(--viewer-zoom,100%);
+  max-width: none;
+}
+.viewer-zoomable .media img { width: 100%; max-height: none; }
+.preview-tools { gap: .45rem .8rem; }
+.preview-tools output { min-width: 2rem; text-align: center; font-variant-numeric: tabular-nums; }
+.preview-tools output:empty { display: none; }
+.highlight-focus {
+  position: absolute;
+  width: 1.65rem;
+  height: 1.65rem;
+  border: 2px solid #fff;
+  outline: 2px solid #14251b;
+  border-radius: 50%;
+  transform: translate(-50%,-50%);
+  pointer-events: none;
+}
+.page-navigation { margin-block: .35rem; }
+.page-step { min-width: 2.75rem; min-height: 2.55rem; font-size: 1.15rem; }
+.file-order { margin-block: .5rem; }
+.file-order summary { cursor: pointer; color: var(--muted); }
+.file-order ol { margin: .35rem 0; max-height: 12rem; overflow: auto; }
+.file-order li { margin-block: .3rem; overflow-wrap: anywhere; }

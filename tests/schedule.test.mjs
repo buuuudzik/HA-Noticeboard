@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 
 const source = await readFile(new URL('../noticeboard/web/board.js',import.meta.url),'utf8')
-const {visibleNow,taskLists} = await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
+const {visibleNow,taskLists,adjacentPage,nextMarkedPage,markCenter} = await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
 const local = (year,month,day,hour=12,minute=0) => new Date(year,month-1,day,hour,minute)
 
 test('weekly schedules use the day the overnight window started',()=>{
@@ -30,4 +30,18 @@ test('monthly deadlines remain visible when overdue and complete one occurrence'
   assert.equal(taskLists([task],'2026-02-08').active[0].due,'2026-02-06')
   task.completed['2026-01-30']='2026-02-08'
   assert.equal(taskLists([task],'2026-02-08').upcoming[0].start,'2026-02-28')
+})
+
+test('document navigation crosses file boundaries in both directions in the saved order',()=>{
+  const first={id:'a',pages:2,markedPages:[2,1]}, second={id:'b',markedPages:[1]}
+  const files=[first,second]
+  assert.deepEqual(adjacentPage(files,'a',1,1),{file:first,page:2})
+  assert.deepEqual(adjacentPage(files,'a',2,1),{file:second,page:1})
+  assert.deepEqual(adjacentPage(files,'b',1,-1),{file:first,page:2})
+  assert.equal(adjacentPage(files,'b',1,1),undefined)
+  assert.deepEqual(adjacentPage([second,first],'b',1,1),{file:first,page:1})
+  assert.equal(nextMarkedPage(files,'a',1,1).page,2)
+  assert.equal(nextMarkedPage(files,'a',2,1).file,second)
+  assert.equal(nextMarkedPage(files,'a',1,-1).file,second)
+  assert.deepEqual(markCenter({points:[[.25,.25],[.75,.5]]}),{x:.5,y:.375})
 })
