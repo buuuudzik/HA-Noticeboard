@@ -226,8 +226,15 @@ dialog.full-preview[open] {
   min-width: 44px;
   min-height: 44px;
   padding: .5rem;
-  background: var(--paper);
-  box-shadow: 0 1px 5px #0004;
+  border-color: transparent;
+  background: transparent;
+  color: #fff;
+}
+.preview-corner:hover:not(:disabled) { border-color: transparent; color: #fff; }
+.preview-corner .icon {
+  width: 20px;
+  height: 20px;
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 1px 2px #000);
 }
 .full-preview .viewer-frame:has(.viewer-zoomable) {
   flex: 1 1 0;
