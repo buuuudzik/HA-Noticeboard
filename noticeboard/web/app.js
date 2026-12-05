@@ -23,8 +23,11 @@ const kinds = ['note','pdf','image','word','excel','text']
 const escape = value => String(value ?? '').replace(/[&<>"']/g,char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char])
 
 const languageKey = 'noticeboard-language'
+const clockKey = 'noticeboard-show-clock'
+let showClock = true
 let preference = 'auto'
 try {
+  showClock = localStorage.getItem(clockKey) !== 'off'
   const saved = localStorage.getItem(languageKey)
   if (Object.hasOwn(languages,saved)) preference = saved
 } catch {}
@@ -227,14 +230,29 @@ function activeTasks() {
     ${button('showTasks','tasks')}</header>${active.slice(0,3).map(item=>taskCard(item,'active')).join('')}</section>` : ''
 }
 
+function clockMarkup() {
+  if (!showClock) return ''
+  return `<div class="page-clock">${icon('now')} <time id="board-clock"></time></div>`
+}
+function updateClock() {
+  const clock=document.querySelector('#board-clock')
+  if (!clock) return
+  const now=new Date()
+  const label=new Intl.DateTimeFormat(language,{dateStyle:'full',timeStyle:'short'}).format(now)
+  if (clock.textContent !== label) {
+    clock.dateTime=now.toISOString()
+    clock.textContent=label
+  }
+}
+
 function boardView() {
-  return `<div class="page-head"><h1>${escape(t('board'))}</h1>${button('addSlot','newSlot',{className:'primary'})}</div>
+  return `<div class="page-head"><h1>${escape(t('board'))}</h1><div class="page-head-actions">${clockMarkup()}${button('addSlot','newSlot',{className:'primary'})}</div></div>
     ${activeTasks()}${state.slots.length ? lanesView(state.slots) : `<p class="empty">${escape(t('emptyBoard'))}</p>`}`
 }
 
 function nowView() {
   const slots = scheduledSlots()
-  return `<div class="page-head"><h1>${escape(t('now'))}</h1></div>
+  return `<div class="page-head"><h1>${escape(t('now'))}</h1>${clockMarkup()}</div>
     ${activeTasks()}${slots.length ? lanesView(slots) : `<p class="empty">${escape(t('emptyNow'))}</p>`}`
 }
 
@@ -259,6 +277,9 @@ function guideView() {
 function settingsView() {
   return `<div class="page-head"><h1>${escape(t('settings'))}</h1></div><section class="settings">
     ${field('language',`<select id="language">${option('auto',t('languageAuto'),preference)}${Object.entries(languages).map(([key,label])=>option(key,label,preference)).join('')}</select>`)}
+    <label class="clock-setting"><input type="checkbox" id="show-clock" ${showClock?'checked':''} aria-describedby="clock-hint">
+      <span>${escape(t('showClock'))}</span></label>
+    <p class="hint" id="clock-hint">${escape(t('showClockHint'))}</p>
   </section>
   <section class="settings about-panel">
     <h2>${escape(t('aboutTitle'))}</h2>
@@ -312,7 +333,10 @@ function render() {
   view.innerHTML = !ready && ['board','now','tasks'].includes(activeTab) ?
     `<p class="empty">${escape(t('loading'))}</p>` : {board:boardView,now:nowView,tasks:tasksView,guide:guideView,settings:settingsView}[activeTab]()
   if (completedOpen && view.querySelector('.completed')) view.querySelector('.completed').open = true
-  if (activeTab === 'board'||activeTab === 'now') populatePreviews()
+  if (activeTab === 'board'||activeTab === 'now') {
+    updateClock()
+    populatePreviews()
+  }
 }
 
 function changeTab(tab) {
@@ -741,6 +765,10 @@ document.addEventListener('change',event=>{
     render()
     document.querySelector('#language')?.focus()
   }
+  if (id==='show-clock') {
+    showClock=event.target.checked
+    try {localStorage.setItem(clockKey,showClock?'on':'off')} catch {}
+  }
   if (name==='frequency') {
     for (const part of dialog.querySelectorAll('[data-schedule-part]')) part.disabled=part.hidden=part.dataset.schedulePart!==value
     const time=dialog.querySelector('[data-schedule-time]')
@@ -819,6 +847,8 @@ window.addEventListener('dragover',event=>{
 
 render()
 void refresh().catch(()=>report('requestFailed',true))
+setInterval(updateClock,1000)
+document.addEventListener('visibilitychange',updateClock)
 setInterval(()=>{
   const day=todayISO()
   const minute=Math.floor(Date.now()/60000)

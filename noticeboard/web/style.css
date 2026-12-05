@@ -165,3 +165,6 @@ button:has(.icon), a:has(.icon), .type-label { gap: .34rem; }
 .mark-weight:nth-child(3) { --dot: .65rem; }
 .mark-weight:nth-child(4) { --dot: .88rem; }
 .mark-weight:nth-child(5) { --dot: 1.14rem; }
+.page-head-actions {display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+.page-clock {display:inline-flex;align-items:center;gap:.4rem;padding:.35rem .65rem;border:1px solid var(--line);border-radius:.7rem;background:var(--paper);font-variant-numeric:tabular-nums}
+.clock-setting {display:flex;align-items:center;gap:.55rem;width:fit-content}
