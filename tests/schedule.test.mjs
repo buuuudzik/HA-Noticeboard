@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 
 const source = await readFile(new URL('../noticeboard/web/board.js',import.meta.url),'utf8')
-const {visibleNow,taskLists,adjacentPage,nextMarkedPage,markCenter} = await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
+const {visibleNow,taskLists,deadlineStatus,adjacentPage,nextMarkedPage,markCenter} = await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
 const local = (year,month,day,hour=12,minute=0) => new Date(year,month-1,day,hour,minute)
 
 test('weekly schedules use the day the overnight window started',()=>{
@@ -44,4 +44,14 @@ test('document navigation crosses file boundaries in both directions in the save
   assert.equal(nextMarkedPage(files,'a',2,1).file,second)
   assert.equal(nextMarkedPage(files,'a',1,-1).file,second)
   assert.deepEqual(markCenter({points:[[.25,.25],[.75,.5]]}),{x:.5,y:.375})
+})
+
+test('deadline countdown respects a local due time and the estimated duration',()=>{
+  const task={dueTime:'17:00',durationMinutes:60}
+  const due='2026-12-06'
+  assert.equal(deadlineStatus(task,due,local(2026,12,6,15,59)).startNow,false)
+  assert.equal(deadlineStatus(task,due,local(2026,12,6,16,0)).startNow,true)
+  assert.equal(deadlineStatus(task,due,local(2026,12,6,16,10)).tight,true)
+  assert.equal(deadlineStatus(task,due,local(2026,12,6,17,0)).late,true)
+  assert.equal(deadlineStatus({},due,local(2026,12,6,23,59)).minutes,1)
 })

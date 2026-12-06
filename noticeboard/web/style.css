@@ -187,6 +187,9 @@ dialog.full-preview[open] {
 .full-preview .viewer-media pre { max-height: none; }
 .viewer-zoomable {
   display: block;
+  direction: ltr;
+  place-items: start;
+  min-width: 0;
   width: 100%;
   overflow: auto;
   overscroll-behavior: contain;
@@ -195,6 +198,7 @@ dialog.full-preview[open] {
 .viewer-zoomable .media {
   display: block;
   width: var(--viewer-zoom,100%);
+  justify-self: start;
   max-width: none;
 }
 .viewer-zoomable .media img { width: 100%; max-height: none; }
@@ -239,6 +243,7 @@ dialog.full-preview[open] {
 .full-preview .viewer-frame:has(.viewer-zoomable) {
   flex: 1 1 0;
   display: grid;
+  grid-template: minmax(0,1fr) / minmax(0,1fr);
   min-height: 9rem;
   min-width: 0;
   margin-block: .35rem;
@@ -253,3 +258,19 @@ dialog.full-preview[open] {
   .full-preview .preview-tools button { min-width: 44px; min-height: 44px; padding: .35rem; }
   .full-preview .preview-tools { gap: .3rem .6rem; }
 }
+
+.page-cutoff {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--cutoff);
+  border-bottom: 2px solid #fff;
+  box-shadow: 0 1px #000a;
+  background: #6666;
+  backdrop-filter: grayscale(1);
+  pointer-events: none;
+}
+.cutoff-tools {display:grid;gap:.45rem;margin-block:.6rem}
+.cutoff-tools input {padding:0;accent-color:var(--accent)}
+.urgent-task {border-inline-start:3px solid var(--danger);padding-inline-start:.6rem}
+.urgent-task .task-date,.task-countdown {color:var(--danger)}
+.task-countdown {margin:0;font-size:.86rem;font-weight:700}

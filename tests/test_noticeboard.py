@@ -182,14 +182,27 @@ class BoardTest(unittest.TestCase):
         self.assertEqual(self.call(f"/api/files/{identity}/image", raw=True), image)
         self.assertEqual(slot["files"][0]["strokes"], strokes)
 
+    def test_cutoff_persists_on_current_image_and_can_be_removed(self):
+        image = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=")
+        slot = self.upload(self.slot("image"), "schedule.png", image)
+        identity = slot["currentFile"]
+        slot = self.patch(slot, "pageCutoff", file=identity, page=1, position=42)
+        self.assertEqual(Board(self.temp.name).snapshot()["slots"][0]["files"][0]["pageCutoffs"], {"1": 42})
+        with self.assertRaises(HTTPError):
+            self.patch(slot, "pageCutoff", file=identity, page=1, position=101)
+        slot = self.patch(slot, "pageCutoff", file=identity, page=1, position=None)
+        self.assertEqual(slot["files"][0]["pageCutoffs"], {})
+
     def test_monthly_completion_is_per_occurrence(self):
         task = self.call("/api/tasks", "POST", {"title": "Print the report", "description": "Copy for filing",
-                         "kind": "monthly", "startDay": 30, "dueDay": 6, "today": "2026-02-02"})["tasks"][0]
+                         "kind": "monthly", "startDay": 30, "dueDay": 6, "today": "2026-02-02",
+                         "dueTime": "17:00", "durationMinutes": 45})["tasks"][0]
         self.assertEqual(tuple(map(str, monthly_window(task, 2026, 2))), ("2026-02-28", "2026-03-06"))
         latest = self.call("/api/tasks/" + task["id"], "PATCH", {"action": "complete", "revision": 1,
                            "occurrence": "2026-01-30", "today": "2026-02-07"})["tasks"][0]
         self.assertEqual(latest["completed"], {"2026-01-30": "2026-02-07"})
         self.assertEqual(latest["kind"], "monthly")
+        self.assertEqual((latest["dueTime"], latest["durationMinutes"]), ("17:00", 45))
         with self.assertRaises(HTTPError):
             self.call("/api/tasks/" + task["id"], "PATCH", {"action": "complete", "revision": 2,
                       "occurrence": "2026-02-28", "today": "2026-02-07"})

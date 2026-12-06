@@ -1,5 +1,5 @@
 import {homeAssistantLanguage,languages,resolveLanguage,translator} from './locale.js'
-import {adjacentPage,drawMarks,markCenter,nextMarkedPage,taskLists,todayISO,tones,visibleNow} from './board.js'
+import {adjacentPage,deadlineStatus,drawMarks,markCenter,nextMarkedPage,taskLists,todayISO,tones,visibleNow} from './board.js'
 
 let aboutVersion = '—'
 void fetch('./api/version').then(async response => {
@@ -162,10 +162,12 @@ async function run(work,{silent=false}={}) {
   } finally {busy = false}
 }
 
-function noticeMedia(file,page,{lazy=false,overlay=canMark(file)}={}) {
+function noticeMedia(file,page,{lazy=false,overlay=canMark(file),showCutoff=true}={}) {
+  const cutoff=showCutoff ? file.pageCutoffs?.[page] : undefined
   return `<span class="media">
     <img alt="" ${lazy?'loading="lazy" decoding="async"':''} src="${urlFor(file,file.kind === 'image' ? 'image' : 'page',page)}">
     ${overlay ? '<canvas aria-hidden="true"></canvas>' : ''}
+    ${showCutoff ? `<span class="page-cutoff" aria-hidden="true" ${Number.isInteger(cutoff)?`style="--cutoff:${cutoff}%"`:'hidden'}></span>` : ''}
   </span>`
 }
 
@@ -203,15 +205,37 @@ function notice(slot) {
   </article>`
 }
 
+function deadlineNotice(timing) {
+  if (timing.late) return t('overdue')
+  if (!timing.today && !timing.startNow) return ''
+  return (timing.startNow ? t(timing.tight?'startTaskLate':'startTaskNow')+' · ' : '')+
+    t('timeLeft')+' '+Math.floor(timing.minutes/60)+' h '+(timing.minutes%60)+' min'
+}
+
+function updateTaskClocks() {
+  const now=new Date()
+  for (const card of view.querySelectorAll('[data-task-clock]')) {
+    const task=taskBy(card.dataset.taskClock)
+    if (!task) continue
+    const timing=deadlineStatus(task,card.dataset.taskDue,now)
+    const label=deadlineNotice(timing)
+    const countdown=card.querySelector('.task-countdown')
+    if (countdown.textContent!==label) countdown.textContent=label
+    countdown.hidden=!label
+    card.classList.toggle('urgent-task',Boolean(label))
+  }
+}
+
 function taskCard(item,mode) {
   const {task,start,due,done} = item
-  const late = mode === 'active' && due < currentDay
-  return `<article class="task">
+  const timing = mode === 'active' ? deadlineStatus(task,due) : null
+  return `<article class="task${timing?.today || timing?.late || timing?.startNow?' urgent-task':''}"
+    ${timing ? `data-task-clock="${escape(task.id)}" data-task-due="${escape(due)}"` : ''}>
     <div class="task-main"><h3>${escape(task.title)}</h3>
       ${task.description ? `<p>${escape(task.description)}</p>` : ''}
       <p class="task-date">${mode === 'completed' ? escape(formatDate(done)) :
-        escape(t('visibleFrom'))+' '+escape(formatDate(start))+' · '+escape(t('due'))+' '+escape(formatDate(due))}
-      ${late ? `<span class="overdue-label">${escape(t('overdue'))}</span>` : ''}</p>
+        escape(t('visibleFrom'))+' '+escape(formatDate(start))+' · '+escape(t('due'))+' '+escape(formatDate(due))+(task.dueTime ? ' · '+escape(task.dueTime) : '')}</p>
+      ${timing ? `<p class="task-countdown" role="status" ${timing.today || timing.late || timing.startNow?'':'hidden'}>${escape(deadlineNotice(timing))}</p>` : ''}
     </div>
     <div class="task-actions">
       ${mode === 'active' ? `<button type="button" class="primary" data-action="complete" data-id="${task.id}" data-occurrence="${start}">${icon('check')}${escape(t('markDone'))}</button>` : ''}
@@ -233,6 +257,12 @@ function lanesView(items) {
 
 function activeTasks() {
   const {active} = taskLists(state.tasks,currentDay)
+  const now=new Date()
+  const priority=item=>{
+    const timing=deadlineStatus(item.task,item.due,now)
+    return timing.startNow?0:timing.today?1:2
+  }
+  active.sort((a,b)=>priority(a)-priority(b))
   return active.length ? `<section class="board-tasks"><header><h2>${escape(t('doNow'))} <span class="count">${active.length}</span></h2>
     ${button('showTasks','tasks')}</header>${active.slice(0,3).map(item=>taskCard(item,'active')).join('')}</section>` : ''
 }
@@ -468,6 +498,10 @@ function taskForm(task) {
       ${field('dueDay',`<input type="number" name="dueDay" min="1" max="31" required value="${task?.dueDay ?? 6}">`)}
       <p class="hint wide-field">${escape(t('repeatHint'))}</p>
     </fieldset>
+    <div class="form-grid">
+      ${field('dueTime',`<input type="time" name="dueTime" value="${escape(task?.dueTime ?? '')}">`)}
+      ${field('durationMinutes',`<input type="number" name="durationMinutes" min="0" max="10080" value="${task?.durationMinutes || ''}">`)}
+    </div>
     <div class="actions">
       <button class="primary" type="submit">${icon('save')}${escape(t('save'))}</button>
       ${task ? button('deleteTask','deleteTask',{id:task.id,className:'danger'}) : ''}
@@ -700,6 +734,8 @@ function renderViewer() {
   const {slot,file} = viewerFile()
   if (!slot || !file) {closeDialog();return}
   const {page,editing} = viewer
+  const currentPage = file.id===slot.currentFile && page===slot.currentPage
+  const cutoff = file.pageCutoffs?.[page]
   const compact = viewer.full && isRaster(file) && !editing
   const fileControls = `<div class="preview-head">
       ${slot.files.length>1&&!editing ? field('pdf',`<select id="preview-file">${slot.files.map(item=>
@@ -709,9 +745,13 @@ function renderViewer() {
         ${viewer.scrollBack ? button('backToScroll','backToScroll') : ''}
         ${slot.files.length>1 && slot.currentFile!==file.id && !editing ? button('currentFile','setCurrentFile',{className:'primary'}) : ''}
 
-        ${file.kind==='pdf'&&slot.files.length===1&&slot.currentPage!==page&&!editing ? button('currentPage','setCurrentPage') : ''}
+        ${file.kind==='pdf'&&file.id===slot.currentFile&&!currentPage&&!editing ? button('currentPage','setCurrentPage') : ''}
       </div>
-    </div>${!editing ? fileOrder(slot) : ''}`
+    </div>${!editing ? fileOrder(slot) : ''}
+    ${currentPage && isRaster(file) && !editing ? `<div class="cutoff-tools">
+      ${field('pageCutoff',`<input id="page-cutoff" type="range" min="1" max="99" value="${cutoff ?? 50}">`)}
+      <div class="actions">${button('saveCutoff','saveCutoff')}${cutoff ? button('removeCutoff','removeCutoff') : ''}</div>
+    </div>` : ''}`
   const fileActions = `<footer class="actions viewer-actions">
       ${!editing&&canMark(file) ? button('startMarks','annotation',{className:'primary',disabled:!viewer.loaded}) : ''}
       ${canMark(file) ? button('exportImage','exportImage') : ''}
@@ -752,7 +792,7 @@ function renderViewer() {
     </div>` : ''}
     <div class="viewer-frame">
       <div class="viewer-media ${editing?'marking':''} ${compact?'viewer-zoomable':''}" tabindex="0" role="region" aria-label="${escape(t('preview'))}">
-        ${isRaster(file) ? noticeMedia(file,page) : '<pre data-viewer-text></pre>'}
+        ${isRaster(file) ? noticeMedia(file,page,{showCutoff:!editing}) : '<pre data-viewer-text></pre>'}
       </div>
       ${isRaster(file) && !editing ? iconButton(viewer.full?'exitPreview':'expandPreview',viewer.full?'exitPreview':'expandPreview',{className:'preview-corner'}) : ''}
     </div>
@@ -939,6 +979,15 @@ document.addEventListener('click',async event=>{
       const updated=await run(()=>patchSlot({...current,revision:viewer.revision},'marks',{file:file.id,page,strokes:viewer.strokes}))
       if (updated) openViewer(slotBy(current.id),file,page)
     }
+    if (action==='saveCutoff'||action==='removeCutoff') {
+      const position=action==='saveCutoff'?Number(dialog.querySelector('#page-cutoff').value):null
+      if (await run(()=>patchSlot({...current,revision:viewer.revision},'pageCutoff',{file:file.id,page,position}))) {
+        viewer.revision=slotBy(current.id).revision
+        renderViewer()
+        const tools=dialog.querySelector('.fullscreen-file-tools')
+        if (tools) tools.open=true
+      }
+    }
     if (action==='currentFile'||action==='currentPage') {
       if (await run(()=>patchSlot(current,action,{file:file.id,page}))) openViewer(slotBy(current.id),file,page)
     }
@@ -950,6 +999,13 @@ document.addEventListener('click',async event=>{
       }
     }
   }
+})
+
+dialog.addEventListener('input',event=>{
+  if (event.target.id!=='page-cutoff') return
+  const overlay=dialog.querySelector('.viewer-media .page-cutoff')
+  overlay.style.setProperty('--cutoff',Number(event.target.value)+'%')
+  overlay.hidden=false
 })
 
 dialog.addEventListener('cancel',event=>{event.preventDefault();closeDialog()})
@@ -1015,6 +1071,7 @@ dialog.addEventListener('submit',async event=>{
     work=()=>patchSlot(slot,'note',{note:data.note,replace:true})
   } else if (form.dataset.form==='task') {
     data.today=currentDay
+    data.durationMinutes=Number(data.durationMinutes)
     if (data.kind==='monthly') {
       data.startDay=Number(data.startDay)
       data.dueDay=Number(data.dueDay)
@@ -1051,7 +1108,7 @@ window.addEventListener('dragover',event=>{
 
 render()
 void refresh().catch(()=>report('requestFailed',true))
-setInterval(updateClock,1000)
+setInterval(()=>{updateClock();updateTaskClocks()},1000)
 document.addEventListener('visibilitychange',updateClock)
 setInterval(()=>{
   const day=todayISO()

@@ -234,11 +234,25 @@ class Board:
             elif action == "currentFile":
                 require(slot["kind"] == "pdf")
                 file = self.find(slot["files"], data.get("file"))
-                slot.update(currentFile=file["id"], currentPage=1, scrollPosition=None)
+                slot.update(currentFile=file["id"], currentPage=integer(data.get("page", 1), 1, file["pages"]),
+                            scrollPosition=None)
             elif action == "currentPage":
-                require(slot["kind"] == "pdf" and len(slot["files"]) == 1)
-                slot["currentPage"] = integer(data.get("page"), 1, slot["files"][0]["pages"])
+                require(slot["kind"] == "pdf")
+                file = self.find(slot["files"], slot["currentFile"])
+                slot["currentPage"] = integer(data.get("page"), 1, file["pages"])
                 slot["scrollPosition"] = None
+            elif action == "pageCutoff":
+                file = self.find(slot["files"], data.get("file"))
+                require(file["id"] == slot["currentFile"] and
+                        (file.get("pages") or file["kind"] == "image"))
+                page = str(integer(data.get("page"), 1, file.get("pages", 1)))
+                require(int(page) == slot["currentPage"])
+                value = data.get("position")
+                cutoffs = file.setdefault("pageCutoffs", {})
+                if value is None:
+                    cutoffs.pop(page, None)
+                else:
+                    cutoffs[page] = integer(value, 1, 99)
             elif action == "scroll":
                 require(slot.get("display") == "scroll")
                 file = self.find(slot["files"], data.get("file"))
@@ -323,6 +337,11 @@ class Board:
                 require(isinstance(kind, str) and kind in {"once", "monthly"})
                 fields = {"title": string(data.get("title"), 120, True).strip(),
                           "description": string(data.get("description", ""), 3000), "kind": kind}
+                due_time = data.get("dueTime", task.get("dueTime", ""))
+                require(isinstance(due_time, str) and
+                        (not due_time or bool(re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", due_time))))
+                fields.update(dueTime=due_time, durationMinutes=integer(
+                    data.get("durationMinutes", task.get("durationMinutes", 0)), 0, 10080))
                 if kind == "once":
                     start = iso_date(data.get("start"))
                     due = iso_date(data.get("due"))

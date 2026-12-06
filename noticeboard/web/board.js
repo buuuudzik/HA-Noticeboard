@@ -18,6 +18,19 @@ export function monthlyWindow(task,year,month) {
   return {start,due:monthDay(year,month,task.dueDay)}
 }
 
+export function deadlineStatus(task,due,now=new Date()) {
+  const end = new Date(due+'T'+(task.dueTime || '00:00')+':00')
+  if (!task.dueTime) end.setDate(end.getDate()+1)
+  const remaining = end-now
+  return {
+    today:due===todayISO(now),
+    late:remaining<=0,
+    minutes:Math.max(0,Math.ceil(remaining/60000)),
+    startNow:remaining>0 && task.durationMinutes>0 && remaining<=task.durationMinutes*60000,
+    tight:task.durationMinutes>0 && remaining<task.durationMinutes*60000,
+  }
+}
+
 export function taskLists(tasks,today) {
   const active = [], upcoming = [], completed = []
   for (const task of tasks) {
@@ -37,7 +50,7 @@ export function taskLists(tasks,today) {
       break
     }
   }
-  active.sort((a,b) => a.due.localeCompare(b.due))
+  active.sort((a,b) => a.due.localeCompare(b.due) || (a.task.dueTime || '24:00').localeCompare(b.task.dueTime || '24:00'))
   upcoming.sort((a,b) => a.start.localeCompare(b.start))
   completed.sort((a,b) => b.done.localeCompare(a.done) || b.start.localeCompare(a.start))
   return {active,upcoming,completed}

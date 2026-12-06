@@ -22,6 +22,14 @@ export function homeAssistantLanguage(frame = window) {
 }
 
 const labels = {
+  pageCutoff:['Current section begins below this line','Aktualna część zaczyna się pod linią','Der aktuelle Abschnitt beginnt unter der Linie'],
+  saveCutoff:['Save line','Zapisz linię','Linie speichern'],
+  removeCutoff:['Remove line','Usuń linię','Linie entfernen'],
+  dueTime:['Deadline time (optional)','Godzina terminu (opcjonalna)','Uhrzeit der Frist (optional)'],
+  durationMinutes:['Estimated duration (min)','Przewidywany czas (min)','Geschätzte Dauer (Min.)'],
+  timeLeft:['Time left:','Pozostało:','Verbleibend:'],
+  startTaskLate:['Start now · less time left than estimated','Zacznij teraz · zostało mniej czasu, niż potrzebujesz','Jetzt anfangen · weniger Zeit als geschätzt'],
+  startTaskNow:['Start now to finish on time','Zacznij teraz, żeby zdążyć','Jetzt anfangen, um rechtzeitig fertig zu werden'],
   fileOptions:['File options','Opcje pliku','Dateioptionen'],
   documentPages:['Document pages','Strony dokumentów','Dokumentseiten'],
   filePosition:['File','Plik','Datei'],
