@@ -167,8 +167,14 @@ function noticeMedia(file,page,{lazy=false,overlay=canMark(file),showCutoff=true
   return `<span class="media">
     <img alt="" ${lazy?'loading="lazy" decoding="async"':''} src="${urlFor(file,file.kind === 'image' ? 'image' : 'page',page)}">
     ${overlay ? '<canvas aria-hidden="true"></canvas>' : ''}
-    ${showCutoff ? `<span class="page-cutoff" aria-hidden="true" ${Number.isInteger(cutoff)?`style="--cutoff:${cutoff}%"`:'hidden'}></span>` : ''}
+    ${showCutoff ? `<span class="page-cutoff" aria-hidden="true" ${Number.isInteger(cutoff)?`data-cutoff="${cutoff}"`:'hidden'}></span>` : ''}
   </span>`
+}
+
+function paintSavedCutoffs(root) {
+  for (const overlay of root.querySelectorAll('.page-cutoff[data-cutoff]')) {
+    overlay.style.setProperty('--cutoff',Number(overlay.dataset.cutoff)+'%')
+  }
 }
 
 function notice(slot) {
@@ -369,6 +375,7 @@ function render() {
   const completedOpen = view.querySelector('.completed')?.open
   view.innerHTML = !ready && ['board','now','tasks'].includes(activeTab) ?
     `<p class="empty">${escape(t('loading'))}</p>` : {board:boardView,now:nowView,tasks:tasksView,guide:guideView,settings:settingsView}[activeTab]()
+  paintSavedCutoffs(view)
   if (completedOpen && view.querySelector('.completed')) view.querySelector('.completed').open = true
   if (activeTab === 'board'||activeTab === 'now') {
     updateClock()
@@ -388,6 +395,7 @@ function openDialog(label,body,wide=false,full=false) {
   dialog.classList.toggle('full-preview',full)
   dialog.innerHTML = `<header class="dialog-head"><h2 id="dialog-title">${escape(t(label))}</h2>
     ${button('closeDialog','close')}</header><p data-dialog-error class="error" role="alert" hidden></p>${body}`
+  paintSavedCutoffs(dialog)
   if (!dialog.open) {
     dialogScrollY = window.scrollY
     document.body.style.setProperty('--dialog-scroll-top', -dialogScrollY+'px')
