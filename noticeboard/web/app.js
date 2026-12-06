@@ -44,7 +44,7 @@ function syncLanguage() {
 
 let activeTab = 'board'
 let state = {slots:[],tasks:[]}, ready = false, busy = false
-let uploadSlot, viewer, stroke, dialogReturn
+let uploadSlot, viewer, stroke, dialogReturn, dialogScrollY
 let marksColor = 'yellow', marksWidth = .028, currentDay = todayISO(), nowMinute = Math.floor(Date.now()/60000)
 
 const slotBy = id => state.slots.find(slot => slot.id === id)
@@ -388,7 +388,12 @@ function openDialog(label,body,wide=false,full=false) {
   dialog.classList.toggle('full-preview',full)
   dialog.innerHTML = `<header class="dialog-head"><h2 id="dialog-title">${escape(t(label))}</h2>
     ${button('closeDialog','close')}</header><p data-dialog-error class="error" role="alert" hidden></p>${body}`
-  if (!dialog.open) dialog.showModal()
+  if (!dialog.open) {
+    dialogScrollY = window.scrollY
+    document.body.style.setProperty('--dialog-scroll-top', -dialogScrollY+'px')
+    document.body.classList.add('dialog-open')
+    dialog.showModal()
+  }
 }
 
 function closeDialog(force=false) {
@@ -399,7 +404,11 @@ function closeDialog(force=false) {
   stroke = undefined
   dialog.close()
   dialog.classList.remove('full-preview')
-  if (dialogReturn?.isConnected) dialogReturn.focus()
+  document.body.classList.remove('dialog-open')
+  document.body.style.removeProperty('--dialog-scroll-top')
+  if (dialogScrollY !== undefined) window.scrollTo({top:dialogScrollY,behavior:'instant'})
+  dialogScrollY = undefined
+  if (dialogReturn?.isConnected) dialogReturn.focus({preventScroll:true})
 }
 
 function emptyPosition() {

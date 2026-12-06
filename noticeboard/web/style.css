@@ -91,6 +91,9 @@ button.primary:hover:not(:disabled), .primary:hover { color: var(--accent-ink); 
 .settings { display: grid; gap: .85rem; max-width: 34rem; }
 .settings select { max-width: 20rem; }
 dialog { width: min(36rem,calc(100% - 1rem)); max-height: calc(100dvh - 1rem); overflow: auto; padding: .95rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--paper); color: var(--ink); }
+html:has(body.dialog-open) { overflow: hidden; overscroll-behavior: none; }
+body.dialog-open { position: fixed; inset: var(--dialog-scroll-top, 0) 0 auto; }
+dialog:modal { overscroll-behavior: contain; }
 dialog.wide { width: min(64rem,calc(100% - 1rem)); }
 dialog::backdrop { background: #14251bcc; }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: .65rem; margin-bottom: .75rem; }
