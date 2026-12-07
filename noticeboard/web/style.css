@@ -274,15 +274,16 @@ dialog.full-preview[open] {
   position: absolute;
   inset-inline: 0;
   z-index: 1;
-  background: #39434d;
   pointer-events: none;
 }
 .page-curtain[data-curtain="top"] {
+  background: rgb(57 67 77 / 85%);
   inset-block: 0 auto;
   height: var(--curtain-position);
   box-shadow: 0 2px white;
 }
 .page-curtain[data-curtain="bottom"] {
+  background: rgb(57 67 77 / 60%);
   inset-block: var(--curtain-position) 0;
   box-shadow: 0 -2px white;
 }
