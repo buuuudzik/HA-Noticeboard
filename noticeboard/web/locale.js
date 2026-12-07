@@ -110,6 +110,7 @@ const labels = {
   inspectPage:['Open page','Otwórz stronę','Seite öffnen'],
   backToScroll:['Back to continuous scroll','Wróć do przewijania','Zurück zur fortlaufenden Ansicht'],
   notes:['Note','Notatka','Notiz'],
+  addFile:['Add file','Dodaj plik','Datei hinzufügen'],
   upload:['Choose files','Wybierz pliki','Dateien wählen'],
   camera:['Camera','Aparat','Kamera'],
   drop:['Drop files here','Upuść pliki tutaj','Dateien hier ablegen'],

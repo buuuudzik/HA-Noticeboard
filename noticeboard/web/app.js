@@ -87,7 +87,7 @@ const actionIcons = {
   addSlot:'plus',addTask:'plus',upload:'upload',camera:'camera',
   editSlot:'edit',editTask:'edit',editNote:'edit',previewNote:'eye',startMarks:'mark',
   exportImage:'download',saveMarks:'save',saveScroll:'save',currentFile:'check',currentPage:'save',
-  editCurtains:'edit',previewFullscreen:'expand',zoomReset:'shrink',expandPreview:'expand',exitPreview:'shrink',zoomIn:'plus',zoomOut:'minus',previousMark:'left',nextMark:'right',
+  previewFullscreen:'expand',zoomReset:'shrink',expandPreview:'expand',exitPreview:'shrink',zoomIn:'plus',zoomOut:'minus',previousMark:'left',nextMark:'right',
   closeDialog:'close',previous:'left',next:'right',backToScroll:'left',
   clear:'trash',deleteSlot:'trash',deleteTask:'trash',removeFile:'trash',undoMark:'undo',eraseMarks:'trash',
 }
@@ -239,15 +239,24 @@ function notice(slot) {
   return `<article class="notice notice-${slot.kind}${slot.outdated ? ' outdated' : ''}" data-slot="${slot.id}">
     <header class="notice-head">
       <div><p class="type-label">${icon(typeIcons[slot.kind])}${escape(t(slot.kind))}</p><h2>${escape(slot.title)}</h2></div>
+      <div class="notice-head-actions">
+      ${slot.note ? iconButton('previewNote','notePreview',{id:slot.id}) : ''}
+      <details class="slot-menu"><summary class="add-file" title="${escape(t('addFile'))}" aria-label="${escape(t('addFile'))}">${icon('plus')}</summary>
+        <div class="menu-items">
+          ${button('upload','upload',{id:slot.id})}
+          ${button('camera','camera',{id:slot.id})}
+        </div>
+      </details>
       <details class="slot-menu"><summary title="${escape(t('editSlot'))}" aria-label="${escape(t('editSlot'))}">⋯</summary>
         <div class="menu-items">
           ${button('editSlot','editSlot',{id:slot.id})}
           ${button('editNote','noteEdit',{id:slot.id})}
+          ${temporary ? button('savePreviewPage','setCurrentPage',{id:slot.id}) : ''}
           ${hasContent ? button('outdated',slot.outdated ? 'markCurrent' : 'markOutdated',{id:slot.id}) : ''}
           ${hasContent ? button('clear','clear',{id:slot.id}) : ''}
           ${button('deleteSlot','deletePlace',{id:slot.id,className:'danger'})}
         </div>
-      </details>
+      </details></div>
     </header>
     ${slot.outdated ? `<p class="outdated-label">${escape(t('outdated'))}</p>` : ''}
     ${slot.note ? `<div class="note-text">${escape(slot.note)}</div>` : ''}
@@ -257,14 +266,7 @@ function notice(slot) {
         ${slot.files.length>1 ? `<small>${slot.files.length} PDF</small>` : ''}
         ${file.pages ? `<small>${escape(t('page'))} ${page} / ${file.pages}</small>` : ''}</span>
     </button>${isRaster(file) ? iconButton('previewFullscreen','expandPreview',{id:slot.id,className:'preview-corner'}) : ''}</div>` : ''}
-    ${temporary ? `<div class="actions">${button('savePreviewPage','setCurrentPage',{id:slot.id})}</div>` : ''}
     ${!hasContent ? `<div class="drop-area"><strong>${escape(t('emptySlot'))}</strong><span>${escape(t('drop'))}</span></div>` : ''}
-    <div class="notice-actions">
-      ${button('upload','upload',{id:slot.id})}
-      ${button('camera','camera',{id:slot.id})}
-      ${slot.note ? button('previewNote','notePreview',{id:slot.id}) : ''}
-      ${slot.kind==='note' || !hasContent ? button('editNote','noteEdit',{id:slot.id}) : ''}
-    </div>
   </article>`
 }
 
@@ -478,7 +480,7 @@ function openDialog(label,body,wide=false,full=false) {
   dialog.classList.toggle('wide',wide)
   dialog.classList.toggle('full-preview',full)
   dialog.innerHTML = `<header class="dialog-head"><h2 id="dialog-title">${escape(t(label))}</h2>
-    ${button('closeDialog','close')}</header><p data-dialog-error class="error" role="alert" hidden></p>${body}`
+    ${iconButton('closeDialog','close',{className:'close-dialog'})}</header><p data-dialog-error class="error" role="alert" hidden></p>${body}`
   paintSavedCurtains(dialog)
   paintPdfHighlights(dialog)
   if (!dialog.open) {
@@ -580,7 +582,7 @@ function slotForm(slot) {
 function previewNote(slot) {
   openDialog('notePreview',`<h3>${escape(slot.title)}</h3>
     <p class="note-text readable-note">${escape(slot.note)}</p>
-    <div class="actions">${button('editNote','noteEdit',{id:slot.id})}</div>`)
+    ${documentEdit(button('editNote','noteEdit',{id:slot.id}))}`)
 }
 
 function noteForm(slot) {
@@ -681,10 +683,11 @@ function openScroll(slot,anchor=slot.scrollPosition) {
   const defaultAnchor = {file:slot.currentFile,page:slot.currentPage,offset:0}
   const position = anchor ?? defaultAnchor
   openDialog('displayScroll',`
-    <div class="preview-head"><p class="file-name">${escape(slot.title)}</p>
-      <div class="actions">${button('saveScroll','saveScroll',{className:'primary'})}${fullscreenButton()}</div></div>
-    ${pageNavigation()}
-    ${fileOrder(slot)}
+    <div class="document-toolbar">
+      ${pageNavigation()}
+      ${fullscreenButton()}
+      ${documentEdit(button('saveScroll','saveScroll')+fileOrder(slot))}
+    </div>
     <div class="scroll-doc" role="region" tabindex="0" aria-label="${escape(t('displayScroll'))}">
       ${items.map(file => Array.from({length:file.pages??1},(_,index) => {
         const page=index+1
@@ -741,6 +744,13 @@ function fileOrder(slot) {
       ${button('moveFileEarlier','moveFileEarlier',{id:file.id,disabled:index===0})}
       ${button('moveFileLater','moveFileLater',{id:file.id,disabled:index===slot.files.length-1})}
     </div></li>`).join('')}</ol>
+  </details>`
+}
+
+function documentEdit(controls,open=false) {
+  return `<details class="document-edit" ${open?'open':''}>
+    <summary class="secondary">${icon('edit')}${escape(t('edit'))}</summary>
+    <div class="actions document-edit-controls">${controls}</div>
   </details>`
 }
 
@@ -846,29 +856,22 @@ function renderViewer() {
   const currentPage = file.id===slot.currentFile && page===slot.currentPage
   const curtains = pageCurtains(file.pageCutoffs?.[page])
   const compact = viewer.full && isRaster(file) && !editing
-  const fileControls = `<div class="preview-head">
-      ${slot.files.length>1&&!editing ? field('pdf',`<select id="preview-file">${slot.files.map(item=>
-        option(item.id,item.name+(item.id===slot.currentFile?' · '+t('currentFile'):''),file.id)).join('')}</select>`) :
-        `<p class="file-name">${escape(file.name)}</p>`}
-      <div class="actions">
-        ${viewer.scrollBack ? button('backToScroll','backToScroll') : ''}
-        ${slot.files.length>1 && slot.currentFile!==file.id && !editing ? button('currentFile','setCurrentFile',{className:'primary'}) : ''}
-
-        ${file.kind==='pdf'&&file.id===slot.currentFile&&!currentPage&&!editing ? button('currentPage','setCurrentPage') : ''}
-      </div>
-    </div>${!editing ? fileOrder(slot) : ''}`
-  const fileActions = `<footer class="actions viewer-actions">
-      ${!editing&&canMark(file) ? button('startMarks','annotation',{className:'primary',disabled:!viewer.loaded}) : ''}
+  const filePicker = slot.files.length>1 ? `<select id="preview-file" aria-label="${escape(t('pdf'))}">${slot.files.map(item=>
+    option(item.id,item.name+(item.id===slot.currentFile?' · '+t('currentFile'):''),file.id)).join('')}</select>` : ''
+  const editControls = `
+      ${slot.files.length>1 && slot.currentFile!==file.id ? button('currentFile','setCurrentFile') : ''}
+      ${file.kind==='pdf'&&file.id===slot.currentFile&&!currentPage ? button('currentPage','setCurrentPage') : ''}
+      ${canMark(file) ? button('startMarks','annotation',{disabled:!viewer.loaded}) : ''}
+      ${isRaster(file) ? `<button type="button" data-action="editCurtains" aria-controls="curtain-tools"
+        aria-expanded="${Boolean(viewer.editingCurtains)}">${icon('edit')}${escape(t('editCurtains'))}</button>
+      <div id="curtain-tools" class="actions" ${viewer.editingCurtains?'':'hidden'}>
+        ${button('toggleTopCurtain',curtains.top===null?'addTopCurtain':'removeTopCurtain')}
+        ${button('toggleBottomCurtain',curtains.bottom===null?'addBottomCurtain':'removeBottomCurtain')}
+      </div>` : ''}
       ${canMark(file) ? button('exportImage','exportImage') : ''}
-      <a class="secondary" href="${urlFor(file,'original')}">${icon('download')}${escape(t('download'))}</a>
-      ${!editing && slot.files.length>1 ? button('removeFile','remove',{className:'danger'}) : ''}
-    </footer>`
+      ${slot.files.length>1 ? button('removeFile','remove',{className:'danger'}) : ''}
+      ${fileOrder(slot)}`
   openDialog(editing?'annotationTitle':'preview',`
-    ${compact ? '' : fileControls}
-    ${!editing && ((file.pages ?? 1)>1 || slot.files.length>1) ? pageNavigation(
-      adjacentPage(slot.files,file.id,page,-1),adjacentPage(slot.files,file.id,page,1),
-      [slot.files.length>1 ? `${t('filePosition')} ${slot.files.indexOf(file)+1} / ${slot.files.length}` : '',
-        `${t('page')} ${page} / ${file.pages ?? 1}`].filter(Boolean).join(' · ')) : ''}
     ${editing ? `<div class="annotation-tools">
       <fieldset class="mark-colors">
         <legend>${escape(t('color'))}</legend>
@@ -886,27 +889,29 @@ function renderViewer() {
       </fieldset>
       ${button('undoMark','undo')}${button('eraseMarks','erase')}${button('saveMarks','save',{className:'primary'})}
     </div>` : ''}
-    ${!editing ? `<div class="actions preview-tools">
-      ${isRaster(file) ? `<button type="button" data-action="editCurtains" aria-controls="curtain-tools"
-        aria-expanded="${Boolean(viewer.editingCurtains)}">${icon(actionIcons.editCurtains)}${escape(t('editCurtains'))}</button>
-      <div id="curtain-tools" class="actions" ${viewer.editingCurtains?'':'hidden'}>
-        ${button('toggleTopCurtain',curtains.top===null?'addTopCurtain':'removeTopCurtain')}
-        ${button('toggleBottomCurtain',curtains.bottom===null?'addBottomCurtain':'removeBottomCurtain')}
-      </div>` : fullscreenButton()}
+    ${!editing ? `<div class="document-toolbar preview-tools">
+      ${viewer.scrollBack ? iconButton('backToScroll','backToScroll') : ''}
+      ${filePicker}
+      ${((file.pages ?? 1)>1 || slot.files.length>1) ? pageNavigation(
+        adjacentPage(slot.files,file.id,page,-1),adjacentPage(slot.files,file.id,page,1),
+        `${t('page')} ${page} / ${file.pages ?? 1}`) : ''}
+      ${!isRaster(file) ? fullscreenButton() : ''}
       ${viewer.full && isRaster(file) ? `<div class="actions" role="group" aria-label="${escape(t('zoom'))}">
         ${iconButton('zoomOut','zoomOut')}<output data-zoom></output>${iconButton('zoomIn','zoomIn')}${iconButton('zoomReset','zoomReset')}
       </div>` : ''}
       ${canMark(file) && (slot.files.some(item=>item.markedPages?.length) || viewer.strokes.length) ? `<div class="actions" role="group" aria-label="${escape(t('highlights'))}">
         ${compact ? icon('mark')+iconButton('previousMark','previousMark') : button('previousMark','previousMark')}<output data-mark-position aria-live="polite"></output>${compact ? iconButton('nextMark','nextMark') : button('nextMark','nextMark')}
       </div>` : ''}
+      <a class="secondary preview-download" href="${urlFor(file,'original')}" title="${escape(t('download'))}"
+        aria-label="${escape(t('download'))}">${icon('download')}</a>
+      ${documentEdit(editControls,viewer.editingCurtains)}
     </div>` : ''}
     <div class="viewer-frame">
       <div ${file.kind==='pdf'&&!viewer.full&&!editing?'data-swipe-pdf':''} class="viewer-media ${editing?'marking':''} ${compact?'viewer-zoomable':''} ${!editing&&viewer.editingCurtains?'editing-curtains':''}" tabindex="0" role="region" aria-label="${escape(t('preview'))}">
         ${isRaster(file) ? noticeMedia(file,page,{curtainHandles:!editing,highlight:!editing && (state.highlightTerms?.length || slot.highlightTerms?.length)}) : '<pre data-viewer-text></pre>'}
       </div>
       ${isRaster(file) && !editing ? iconButton(viewer.full?'exitPreview':'expandPreview',viewer.full?'exitPreview':'expandPreview',{className:'preview-corner'}) : ''}
-    </div>
-    ${compact ? `<details class="fullscreen-file-tools"><summary>${escape(t('fileOptions'))} · ${escape(file.name)}</summary>${fileControls}${fileActions}</details>` : fileActions}`,true,viewer.full)
+    </div>`,true,viewer.full)
   if (isRaster(file) && !editing) paintCurtains(curtains)
   const requested=viewer
   const img = dialog.querySelector('.viewer-media img')
@@ -1028,6 +1033,7 @@ document.addEventListener('click',async event=>{
   else if (action==='previewNote'&&slot) previewNote(slot)
   else if (action==='closeDialog') closeDialog()
   else if ((action==='upload'||action==='camera')&&slot) {
+    control.closest('details').open=false
     uploadSlot=slot.id
     const input=action==='upload'?picker:camera
     input.value=''
@@ -1063,6 +1069,7 @@ document.addEventListener('click',async event=>{
       const updated=slotBy(current.id)
       if (viewer.mode==='scroll') openScroll(updated,anchor)
       else openViewer(updated,updated.files.find(file=>file.id===viewer.fileId),viewer.page)
+      dialog.querySelector('.document-edit').open=true
       dialog.querySelector('.file-order').open=true
       const moved=dialog.querySelector(`[data-action="${action}"][data-id="${id}"]`)
       if (moved?.disabled) moved.closest('li').querySelector('button:not(:disabled)')?.focus()
@@ -1119,7 +1126,7 @@ document.addEventListener('click',async event=>{
         focus?.focus()
       }
     }
-    if (action==='startMarks') {viewer.editing=true;renderViewer()}
+    if (action==='startMarks') {viewer.editingCurtains=false;viewer.editing=true;renderViewer()}
     if (action==='undoMark') {if (viewer.strokes.pop()) viewer.dirty=true;paintViewer()}
     if (action==='eraseMarks') {if (viewer.strokes.length) viewer.dirty=true;viewer.strokes=[];paintViewer()}
     if (action==='exportImage') exportImage(file,page)
@@ -1230,6 +1237,15 @@ dialog.addEventListener('keydown',event=>{
   const next=moveCurtain(curtains,edge,position)
   if (next.top!==curtains.top || next.bottom!==curtains.bottom) void saveCurtains(next)
 })
+
+dialog.addEventListener('toggle',event=>{
+  if (!event.target.matches?.('.document-edit') || !event.target.isConnected || event.target.open || !viewer?.editingCurtains) return
+  viewer.editingCurtains=false
+  dialog.querySelector('[data-action="editCurtains"]')?.setAttribute('aria-expanded','false')
+  const tools=dialog.querySelector('#curtain-tools')
+  if (tools) tools.hidden=true
+  dialog.querySelector('.viewer-media')?.classList.remove('editing-curtains')
+},true)
 
 dialog.addEventListener('cancel',event=>{event.preventDefault();closeDialog()})
 for (const input of [picker,camera]) {
