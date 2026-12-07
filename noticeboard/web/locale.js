@@ -52,6 +52,7 @@ const labels = {
   zoomOut:['Zoom out','Pomniejsz','Verkleinern'],
   zoomReset:['Fit width','Dopasuj szerokość','An Breite anpassen'],
   highlights:['Highlights','Zaznaczenia','Markierungen'],
+  highlight:['Highlight','Zaznaczenie','Markierung'],
   previousMark:['Previous highlight','Poprzednie zaznaczenie','Vorherige Markierung'],
   nextMark:['Next highlight','Następne zaznaczenie','Nächste Markierung'],
   "aboutTitle": ["About Noticeboard", "O aplikacji Noticeboard", "Über Noticeboard"],

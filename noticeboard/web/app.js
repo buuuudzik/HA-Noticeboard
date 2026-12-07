@@ -899,8 +899,10 @@ function renderViewer() {
       ${viewer.full && isRaster(file) ? `<div class="actions" role="group" aria-label="${escape(t('zoom'))}">
         ${iconButton('zoomOut','zoomOut')}<output data-zoom></output>${iconButton('zoomIn','zoomIn')}${iconButton('zoomReset','zoomReset')}
       </div>` : ''}
-      ${canMark(file) && (slot.files.some(item=>item.markedPages?.length) || viewer.strokes.length) ? `<div class="actions" role="group" aria-label="${escape(t('highlights'))}">
-        ${compact ? icon('mark')+iconButton('previousMark','previousMark') : button('previousMark','previousMark')}<output data-mark-position aria-live="polite"></output>${compact ? iconButton('nextMark','nextMark') : button('nextMark','nextMark')}
+      ${canMark(file) && (slot.files.some(item=>item.markedPages?.length) || viewer.strokes.length) ? `<div class="actions mark-navigation" role="group" aria-label="${escape(t('highlight'))}">
+        ${iconButton('previousMark','previousMark')}
+        <span>${escape(t('highlight'))} <output data-mark-position aria-live="polite"></output></span>
+        ${iconButton('nextMark','nextMark')}
       </div>` : ''}
       <a class="secondary preview-download" href="${urlFor(file,'original')}" title="${escape(t('download'))}"
         aria-label="${escape(t('download'))}">${icon('download')}</a>
