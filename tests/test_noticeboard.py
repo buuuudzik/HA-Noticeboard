@@ -243,6 +243,20 @@ class BoardTest(unittest.TestCase):
         slot = self.patch(slot, "pageCutoff", file=identity, page=1, position=None)
         self.assertEqual(slot["files"][0]["pageCutoffs"], {})
 
+    def test_curtains_persist_independently_and_reject_overlaps(self):
+        image = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=")
+        slot = self.upload(self.slot("image"), "schedule.png", image)
+        identity = slot["currentFile"]
+        slot = self.patch(slot, "pageCurtains", file=identity, page=1, top=42, bottom=47)
+        stored = Board(self.temp.name).snapshot()["slots"][0]["files"][0]["pageCutoffs"]
+        self.assertEqual(stored, {"1": {"top": 42, "bottom": 47}})
+        with self.assertRaises(HTTPError):
+            self.patch(slot, "pageCurtains", file=identity, page=1, top=42, bottom=46)
+        slot = self.patch(slot, "pageCurtains", file=identity, page=1, top=None, bottom=47)
+        self.assertEqual(slot["files"][0]["pageCutoffs"], {"1": {"top": None, "bottom": 47}})
+        slot = self.patch(slot, "pageCurtains", file=identity, page=1, top=None, bottom=None)
+        self.assertEqual(slot["files"][0]["pageCutoffs"], {})
+
     def test_monthly_completion_is_per_occurrence(self):
         task = self.call("/api/tasks", "POST", {"title": "Print the report", "description": "Copy for filing",
                          "kind": "monthly", "startDay": 30, "dueDay": 6, "today": "2026-02-02",

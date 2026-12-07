@@ -135,3 +135,22 @@ export function adjacentPage(files,fileId,page,direction) {
   const neighbor=files[index+direction]
   if (neighbor) return {file:neighbor,page:direction>0?1:neighbor.pages ?? 1}
 }
+
+export const curtainGap = 5
+
+export function pageCurtains(value) {
+  const position = entry => Number.isInteger(entry) && entry>=1 && entry<=99 ? entry : null
+  return {top:position(Number.isInteger(value)?value:value?.top),bottom:position(value?.bottom)}
+}
+
+export function moveCurtain(curtains,edge,position) {
+  const next = {...curtains}
+  const min = edge==='bottom' && next.top!==null ? 1+curtainGap : 1
+  const max = edge==='top' && next.bottom!==null ? 99-curtainGap : 99
+  next[edge] = Math.max(min,Math.min(max,Math.round(position)))
+  if (next.top!==null && next.bottom!==null && next.bottom-next.top<curtainGap) {
+    if (edge==='top') next.bottom=next.top+curtainGap
+    else next.top=next.bottom-curtainGap
+  }
+  return next
+}

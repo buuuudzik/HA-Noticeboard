@@ -1,5 +1,5 @@
 import {homeAssistantLanguage,languages,resolveLanguage,translator} from './locale.js'
-import {adjacentPage,deadlineStatus,drawMarks,markCenter,nextMarkedPage,taskLists,todayISO,tones,visibleNow} from './board.js'
+import {adjacentPage,curtainGap,deadlineStatus,drawMarks,markCenter,moveCurtain,nextMarkedPage,pageCurtains,taskLists,todayISO,tones,visibleNow} from './board.js'
 
 let aboutVersion = '—'
 void fetch('./api/version').then(async response => {
@@ -17,6 +17,7 @@ const picker = document.querySelector('#files')
 const camera = document.querySelector('#camera')
 const accept = '.pdf,.txt,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.avif'
 picker.accept = accept
+let curtainDrag
 const marksColors = Object.keys(tones)
 const markWeights = [.012,.020,.028,.040,.055]
 const kinds = ['note','pdf','image','word','excel','text']
@@ -162,19 +163,28 @@ async function run(work,{silent=false}={}) {
   } finally {busy = false}
 }
 
-function noticeMedia(file,page,{lazy=false,overlay=canMark(file),showCutoff=true,highlight=false}={}) {
-  const cutoff=showCutoff ? file.pageCutoffs?.[page] : undefined
+function noticeMedia(file,page,{lazy=false,overlay=canMark(file),curtainHandles=false,highlight=false}={}) {
+  const curtains=pageCurtains(file.pageCutoffs?.[page])
   return `<span class="media">
     <img alt="" ${lazy?'loading="lazy" decoding="async"':''} src="${urlFor(file,file.kind === 'image' ? 'image' : 'page',page)}">
     ${highlight && file.kind==='pdf' ? `<span class="pdf-highlights" data-highlights="${file.id}" data-page="${page}" aria-hidden="true"></span>` : ''}
     ${overlay ? '<canvas aria-hidden="true"></canvas>' : ''}
-    ${showCutoff ? `<span class="page-cutoff" aria-hidden="true" ${Number.isInteger(cutoff)?`data-cutoff="${cutoff}"`:'hidden'}></span>` : ''}
+    ${['top','bottom'].map(edge=>{
+      const position=curtains[edge]
+      if (position===null && !curtainHandles) return ''
+      const hidden=position===null?'hidden':''
+      return `<span class="page-curtain" data-curtain="${edge}" data-curtain-position="${position ?? 0}" aria-hidden="true" ${hidden}></span>
+        ${curtainHandles ? `<button type="button" class="curtain-handle" data-curtain-handle="${edge}"
+          data-curtain-position="${position ?? 0}" role="slider" aria-orientation="vertical"
+          aria-label="${escape(t(edge==='top'?'topCurtain':'bottomCurtain'))}"
+          aria-valuemin="1" aria-valuemax="99" aria-valuenow="${position ?? 0}" ${hidden}><span aria-hidden="true">↕</span></button>` : ''}`
+    }).join('')}
   </span>`
 }
 
-function paintSavedCutoffs(root) {
-  for (const overlay of root.querySelectorAll('.page-cutoff[data-cutoff]')) {
-    overlay.style.setProperty('--cutoff',Number(overlay.dataset.cutoff)+'%')
+function paintSavedCurtains(root) {
+  for (const element of root.querySelectorAll('[data-curtain-position]')) {
+    element.style.setProperty('--curtain-position',Number(element.dataset.curtainPosition)+'%')
   }
 }
 
@@ -447,7 +457,7 @@ function render() {
       readHighlightTerms(globalDraft).join('\n') !== nextGlobalInput.defaultValue) {
     nextGlobalInput.value = globalDraft
   }
-  paintSavedCutoffs(view)
+  paintSavedCurtains(view)
   paintPdfHighlights(view)
   if (completedOpen && view.querySelector('.completed')) view.querySelector('.completed').open = true
   if (activeTab === 'board'||activeTab === 'now') {
@@ -463,12 +473,13 @@ function changeTab(tab) {
 }
 
 function openDialog(label,body,wide=false,full=false) {
+  curtainDrag=undefined
   if (!dialog.open) dialogReturn = document.activeElement
   dialog.classList.toggle('wide',wide)
   dialog.classList.toggle('full-preview',full)
   dialog.innerHTML = `<header class="dialog-head"><h2 id="dialog-title">${escape(t(label))}</h2>
     ${button('closeDialog','close')}</header><p data-dialog-error class="error" role="alert" hidden></p>${body}`
-  paintSavedCutoffs(dialog)
+  paintSavedCurtains(dialog)
   paintPdfHighlights(dialog)
   if (!dialog.open) {
     dialogScrollY = window.scrollY
@@ -483,6 +494,7 @@ function closeDialog(force=false) {
   const note = dialog.querySelector('[data-form="note"] [name="note"]')
   if (!force && note && note.value !== note.defaultValue && !confirm(t('unsavedNote'))) return
   viewer = undefined
+  curtainDrag=undefined
   stroke = undefined
   dialog.close()
   dialog.classList.remove('full-preview')
@@ -832,7 +844,7 @@ function renderViewer() {
   if (!slot || !file) {closeDialog();return}
   const {page,editing} = viewer
   const currentPage = file.id===slot.currentFile && page===slot.currentPage
-  const cutoff = file.pageCutoffs?.[page]
+  const curtains = pageCurtains(file.pageCutoffs?.[page])
   const compact = viewer.full && isRaster(file) && !editing
   const fileControls = `<div class="preview-head">
       ${slot.files.length>1&&!editing ? field('pdf',`<select id="preview-file">${slot.files.map(item=>
@@ -844,11 +856,7 @@ function renderViewer() {
 
         ${file.kind==='pdf'&&file.id===slot.currentFile&&!currentPage&&!editing ? button('currentPage','setCurrentPage') : ''}
       </div>
-    </div>${!editing ? fileOrder(slot) : ''}
-    ${currentPage && isRaster(file) && !editing ? `<div class="cutoff-tools">
-      ${field('pageCutoff',`<input id="page-cutoff" type="range" min="1" max="99" value="${cutoff ?? 50}">`)}
-      <div class="actions">${button('saveCutoff','saveCutoff')}${cutoff ? button('removeCutoff','removeCutoff') : ''}</div>
-    </div>` : ''}`
+    </div>${!editing ? fileOrder(slot) : ''}`
   const fileActions = `<footer class="actions viewer-actions">
       ${!editing&&canMark(file) ? button('startMarks','annotation',{className:'primary',disabled:!viewer.loaded}) : ''}
       ${canMark(file) ? button('exportImage','exportImage') : ''}
@@ -879,7 +887,10 @@ function renderViewer() {
       ${button('undoMark','undo')}${button('eraseMarks','erase')}${button('saveMarks','save',{className:'primary'})}
     </div>` : ''}
     ${!editing ? `<div class="actions preview-tools">
-      ${!isRaster(file) ? fullscreenButton() : ''}
+      ${isRaster(file) ? `<div class="actions">
+        ${button('toggleTopCurtain',curtains.top===null?'addTopCurtain':'removeTopCurtain')}
+        ${button('toggleBottomCurtain',curtains.bottom===null?'addBottomCurtain':'removeBottomCurtain')}
+      </div>` : fullscreenButton()}
       ${viewer.full && isRaster(file) ? `<div class="actions" role="group" aria-label="${escape(t('zoom'))}">
         ${iconButton('zoomOut','zoomOut')}<output data-zoom></output>${iconButton('zoomIn','zoomIn')}${iconButton('zoomReset','zoomReset')}
       </div>` : ''}
@@ -889,11 +900,12 @@ function renderViewer() {
     </div>` : ''}
     <div class="viewer-frame">
       <div ${file.kind==='pdf'&&!viewer.full&&!editing?'data-swipe-pdf':''} class="viewer-media ${editing?'marking':''} ${compact?'viewer-zoomable':''}" tabindex="0" role="region" aria-label="${escape(t('preview'))}">
-        ${isRaster(file) ? noticeMedia(file,page,{showCutoff:!editing,highlight:!editing && (state.highlightTerms?.length || slot.highlightTerms?.length)}) : '<pre data-viewer-text></pre>'}
+        ${isRaster(file) ? noticeMedia(file,page,{curtainHandles:!editing,highlight:!editing && (state.highlightTerms?.length || slot.highlightTerms?.length)}) : '<pre data-viewer-text></pre>'}
       </div>
       ${isRaster(file) && !editing ? iconButton(viewer.full?'exitPreview':'expandPreview',viewer.full?'exitPreview':'expandPreview',{className:'preview-corner'}) : ''}
     </div>
     ${compact ? `<details class="fullscreen-file-tools"><summary>${escape(t('fileOptions'))} · ${escape(file.name)}</summary>${fileControls}${fileActions}</details>` : fileActions}`,true,viewer.full)
+  if (isRaster(file) && !editing) paintCurtains(curtains)
   const requested=viewer
   const img = dialog.querySelector('.viewer-media img')
   if (img) {
@@ -970,7 +982,7 @@ function exportImage(file,page) {
 
 let swipe, suppressTapUntil=0
 document.addEventListener('pointerdown',event=>{
-  if (event.pointerType!=='touch' || !event.isPrimary || busy) return
+  if (event.pointerType!=='touch' || !event.isPrimary || busy || event.target.closest('[data-curtain-handle]')) return
   const surface=event.target.closest('[data-swipe-pdf]')
   if (surface) swipe={id:event.pointerId,x:event.clientX,y:event.clientY,surface}
 })
@@ -1003,7 +1015,7 @@ document.addEventListener('click',async event=>{
   const tab=event.target.closest('[data-tab]')?.dataset.tab
   if (tab) {changeTab(tab);return}
   const control=event.target.closest('[data-action]')
-  if (!control || busy) return
+  if (!control || busy || curtainDrag) return
   const {action,id,occurrence}=control.dataset
   const slot=slotBy(id)
   const task=taskBy(id)
@@ -1113,14 +1125,13 @@ document.addEventListener('click',async event=>{
       const updated=await run(()=>patchSlot({...current,revision:viewer.revision},'marks',{file:file.id,page,strokes:viewer.strokes}))
       if (updated) openViewer(slotBy(current.id),file,page)
     }
-    if (action==='saveCutoff'||action==='removeCutoff') {
-      const position=action==='saveCutoff'?Number(dialog.querySelector('#page-cutoff').value):null
-      if (await run(()=>patchSlot({...current,revision:viewer.revision},'pageCutoff',{file:file.id,page,position}))) {
-        viewer.revision=slotBy(current.id).revision
-        renderViewer()
-        const tools=dialog.querySelector('.fullscreen-file-tools')
-        if (tools) tools.open=true
-      }
+    if ((action==='toggleTopCurtain'||action==='toggleBottomCurtain') && isRaster(file) && !viewer.editing) {
+      const edge=action==='toggleTopCurtain'?'top':'bottom'
+      const curtains=pageCurtains(file.pageCutoffs?.[page])
+      const initial=edge==='top' ? Math.min(25,(curtains.bottom ?? 99)-curtainGap) :
+        Math.max(75,(curtains.top ?? 1)+curtainGap)
+      const next=curtains[edge]===null ? moveCurtain(curtains,edge,initial) : {...curtains,[edge]:null}
+      await saveCurtains(next)
     }
     if (action==='currentFile'||action==='currentPage') {
       if (await run(()=>patchSlot(current,action,{file:file.id,page}))) openViewer(slotBy(current.id),file,page)
@@ -1135,11 +1146,81 @@ document.addEventListener('click',async event=>{
   }
 })
 
-dialog.addEventListener('input',event=>{
-  if (event.target.id!=='page-cutoff') return
-  const overlay=dialog.querySelector('.viewer-media .page-cutoff')
-  overlay.style.setProperty('--cutoff',Number(event.target.value)+'%')
-  overlay.hidden=false
+function paintCurtains(curtains) {
+  for (const edge of ['top','bottom']) {
+    const position=curtains[edge]
+    const mask=dialog.querySelector(`[data-curtain="${edge}"]`)
+    const handle=dialog.querySelector(`[data-curtain-handle="${edge}"]`)
+    if (!mask || !handle) continue
+    for (const element of [mask,handle]) {
+      element.hidden=position===null
+      element.style.setProperty('--curtain-position',(position ?? 0)+'%')
+    }
+    const paired=curtains[edge==='top'?'bottom':'top']!==null
+    handle.setAttribute('aria-valuemin',edge==='bottom'&&paired?1+curtainGap:1)
+    handle.setAttribute('aria-valuemax',edge==='top'&&paired?99-curtainGap:99)
+    handle.setAttribute('aria-valuenow',position ?? 0)
+    const control=dialog.querySelector(`[data-action="toggle${edge==='top'?'Top':'Bottom'}Curtain"]`)
+    const label=edge==='top'?(position===null?'addTopCurtain':'removeTopCurtain'):
+      (position===null?'addBottomCurtain':'removeBottomCurtain')
+    if (control) control.textContent=t(label)
+  }
+}
+
+async function saveCurtains(curtains) {
+  const requested=viewer
+  const {slot,file}=viewerFile()
+  const {page,revision}=requested
+  paintCurtains(curtains)
+  const updated=await run(()=>patchSlot({...slot,revision},'pageCurtains',{file:file.id,page,...curtains}),{silent:true})
+  if (viewer!==requested) return
+  const latest=viewerFile()
+  if (latest.slot) viewer.revision=latest.slot.revision
+  if (!updated) paintCurtains(pageCurtains(latest.file?.pageCutoffs?.[page]))
+}
+
+dialog.addEventListener('pointerdown',event=>{
+  const handle=event.target.closest('[data-curtain-handle]')
+  if (!handle || busy || curtainDrag || event.button!==0) return
+  const {file}=viewerFile()
+  const edge=handle.dataset.curtainHandle
+  const original=pageCurtains(file.pageCutoffs?.[viewer.page])
+  const media=handle.closest('.media')
+  const box=media.getBoundingClientRect()
+  if (!box.height) return
+  curtainDrag={id:event.pointerId,edge,original,next:original,media,
+    offset:event.clientY-box.top-box.height*original[edge]/100}
+  handle.setPointerCapture(event.pointerId)
+})
+dialog.addEventListener('pointermove',event=>{
+  const drag=curtainDrag
+  if (drag?.id!==event.pointerId) return
+  const box=drag.media.getBoundingClientRect()
+  if (!box.height) return
+  drag.next=moveCurtain(drag.next,drag.edge,(event.clientY-box.top-drag.offset)/box.height*100)
+  paintCurtains(drag.next)
+})
+for (const type of ['pointerup','pointercancel','lostpointercapture']) {
+  dialog.addEventListener(type,event=>{
+    const drag=curtainDrag
+    if (drag?.id!==event.pointerId) return
+    curtainDrag=undefined
+    if (type!=='pointerup' || busy) paintCurtains(drag.original)
+    else if (drag.next.top!==drag.original.top || drag.next.bottom!==drag.original.bottom) void saveCurtains(drag.next)
+  })
+}
+dialog.addEventListener('keydown',event=>{
+  const handle=event.target.closest('[data-curtain-handle]')
+  if (!handle || !['ArrowUp','ArrowDown','Home','End'].includes(event.key)) return
+  event.preventDefault()
+  if (busy || curtainDrag) return
+  const {file}=viewerFile()
+  const edge=handle.dataset.curtainHandle
+  const curtains=pageCurtains(file.pageCutoffs?.[viewer.page])
+  const delta=(event.key==='ArrowDown'?1:-1)*(event.shiftKey?5:1)
+  const position=event.key==='Home'?1:event.key==='End'?99:curtains[edge]+delta
+  const next=moveCurtain(curtains,edge,position)
+  if (next.top!==curtains.top || next.bottom!==curtains.bottom) void saveCurtains(next)
 })
 
 dialog.addEventListener('cancel',event=>{event.preventDefault();closeDialog()})

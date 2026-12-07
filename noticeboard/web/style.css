@@ -270,18 +270,41 @@ dialog.full-preview[open] {
   border-radius: 2px;
 }
 
-.page-cutoff {
+.page-curtain {
   position: absolute;
-  inset: 0 0 auto;
-  height: var(--cutoff);
-  border-bottom: 2px solid #fff;
-  box-shadow: 0 1px #000a;
-  background: #6666;
-  backdrop-filter: grayscale(1);
+  inset-inline: 0;
+  z-index: 1;
+  background: #39434d;
   pointer-events: none;
 }
-.cutoff-tools {display:grid;gap:.45rem;margin-block:.6rem}
-.cutoff-tools input {padding:0;accent-color:var(--accent)}
+.page-curtain[data-curtain="top"] {
+  inset-block: 0 auto;
+  height: var(--curtain-position);
+  box-shadow: 0 2px white;
+}
+.page-curtain[data-curtain="bottom"] {
+  inset-block: var(--curtain-position) 0;
+  box-shadow: 0 -2px white;
+}
+.curtain-handle {
+  position: absolute;
+  z-index: 2;
+  top: var(--curtain-position);
+  inset-inline-start: 25%;
+  transform: translate(-50%, -50%);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  color: white;
+  background: #26333f;
+  border: 2px solid white;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+}
+.curtain-handle[data-curtain-handle="bottom"] { inset-inline-start: 75%; }
+.curtain-handle[hidden] { display: none; }
+.curtain-handle:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .urgent-task {border-inline-start:3px solid var(--danger);padding-inline-start:.6rem}
 .urgent-task .task-date,.task-countdown {color:var(--danger)}
 .task-countdown {margin:0;font-size:.86rem;font-weight:700}

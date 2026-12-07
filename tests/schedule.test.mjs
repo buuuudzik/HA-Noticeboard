@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 
 const source = await readFile(new URL('../noticeboard/web/board.js',import.meta.url),'utf8')
-const {visibleNow,taskLists,deadlineStatus,adjacentPage,nextMarkedPage,markCenter} = await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
+const {visibleNow,taskLists,deadlineStatus,adjacentPage,nextMarkedPage,markCenter,pageCurtains,moveCurtain} = await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
 const local = (year,month,day,hour=12,minute=0) => new Date(year,month-1,day,hour,minute)
 
 test('weekly schedules use the day the overnight window started',()=>{
@@ -54,4 +54,15 @@ test('deadline countdown respects a local due time and the estimated duration',(
   assert.equal(deadlineStatus(task,due,local(2026,12,6,16,10)).tight,true)
   assert.equal(deadlineStatus(task,due,local(2026,12,6,17,0)).late,true)
   assert.equal(deadlineStatus({},due,local(2026,12,6,23,59)).minutes,1)
+})
+
+test('curtain handles push one another and preserve a visible gap at the page edges',()=>{
+  const existing = pageCurtains(42)
+  assert.deepEqual(existing,{top:42,bottom:null})
+  assert.deepEqual(moveCurtain(existing,'top',100),{top:99,bottom:null})
+  const pair = moveCurtain(existing,'bottom',75)
+  assert.deepEqual(moveCurtain(pair,'top',80),{top:80,bottom:85})
+  assert.deepEqual(moveCurtain(pair,'bottom',30),{top:25,bottom:30})
+  assert.deepEqual(moveCurtain(pair,'top',100),{top:94,bottom:99})
+  assert.deepEqual(moveCurtain(pair,'bottom',0),{top:1,bottom:6})
 })

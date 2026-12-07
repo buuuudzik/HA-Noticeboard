@@ -32,6 +32,7 @@ VERSION = app_version()
 WEB = Path(__file__).with_name("web")
 ID = r"[0-9a-f]{32}"
 TYPES = {"note", "pdf", "image", "word", "excel", "text"}
+CURTAIN_GAP = 5
 WEEK_SECONDS = 7 * 24 * 60 * 60
 COLORS = {"yellow", "pink", "green", "blue"}
 ASSETS = {"": ("index.html", "text/html"), "style.css": ("style.css", "text/css"),
@@ -295,18 +296,26 @@ class Board:
                 file = self.find(slot["files"], slot["currentFile"])
                 slot["currentPage"] = integer(data.get("page"), 1, file["pages"])
                 slot["scrollPosition"] = None
-            elif action == "pageCutoff":
+            elif action in ("pageCutoff", "pageCurtains"):
                 file = self.find(slot["files"], data.get("file"))
-                require(file["id"] == slot["currentFile"] and
-                        (file.get("pages") or file["kind"] == "image"))
+                require(file.get("pages") or file["kind"] == "image")
                 page = str(integer(data.get("page"), 1, file.get("pages", 1)))
-                require(int(page) == slot["currentPage"])
-                value = data.get("position")
                 cutoffs = file.setdefault("pageCutoffs", {})
-                if value is None:
-                    cutoffs.pop(page, None)
+                if action == "pageCutoff":
+                    require(file["id"] == slot["currentFile"] and int(page) == slot["currentPage"])
+                    value = data.get("position")
+                    if value is None:
+                        cutoffs.pop(page, None)
+                    else:
+                        cutoffs[page] = integer(value, 1, 99)
                 else:
-                    cutoffs[page] = integer(value, 1, 99)
+                    top, bottom = (integer(data[edge], 1, 99) if data.get(edge) is not None else None
+                                   for edge in ("top", "bottom"))
+                    require(top is None or bottom is None or bottom - top >= CURTAIN_GAP)
+                    if top is None and bottom is None:
+                        cutoffs.pop(page, None)
+                    else:
+                        cutoffs[page] = {"top": top, "bottom": bottom}
             elif action == "scroll":
                 require(slot.get("display") == "scroll")
                 file = self.find(slot["files"], data.get("file"))
