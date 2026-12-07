@@ -177,13 +177,21 @@ def pdf_highlights(path, page, terms):
     rectangles = {}
     if not needles:
         return []
+    # A lookahead keeps overlapping occurrences eligible until longer phrases are placed.
+    patterns = [re.compile(r"(?<!\w)(?=(" + re.escape(needle) + r")(?!\w))")
+                for needle in sorted(needles, key=lambda value: (-len(value), value))]
     for content, words, ends in pdf_text_layout(path, page):
-        for needle in sorted(needles):
-            for match in re.finditer(r"(?<!\w)" + re.escape(needle) + r"(?!\w)", content):
+        covered = bytearray(len(content))
+        for pattern in patterns:
+            for match in pattern.finditer(content):
+                start, end = match.span(1)
+                if covered.find(b"\x01", start, end) != -1:
+                    continue
+                covered[start:end] = b"\x01" * (end - start)
                 lines = {}
-                for index in range(bisect_right(ends, match.start()), len(words)):
-                    _, start, _, line, bounds = words[index]
-                    if start >= match.end():
+                for index in range(bisect_right(ends, start), len(words)):
+                    _, word_start, _, line, bounds = words[index]
+                    if word_start >= end:
                         break
                     x1, y1, x2, y2 = lines.get(line, bounds)
                     lines[line] = (min(x1, bounds[0]), min(y1, bounds[1]), max(x2, bounds[2]), max(y2, bounds[3]))
