@@ -6,6 +6,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -17,7 +18,7 @@ if app.is_dir():
 else:
     sys.path.insert(0, "/app")
 
-from server import Board, NoticeboardServer, monthly_window
+from server import Board, NoticeboardServer, WEEK_SECONDS, monthly_window
 
 
 def pdf_document(lines):
@@ -106,6 +107,26 @@ class BoardTest(unittest.TestCase):
     def upload(self, slot, name, body, replace=False):
         query = urlencode({"name": name, "revision": slot["revision"], "replace": int(replace)})
         return self.call(f'/api/slots/{slot["id"]}/files?{query}', "POST", body=body)["slots"][0]
+
+    @unittest.skipUnless(shutil.which("pdfinfo"), "requires Poppler")
+    def test_weekly_pdf_advance_follows_page_and_file_order(self):
+        start = 1_800_000_000
+        with patch("server.time", return_value=start):
+            slot = self.upload(self.slot("pdf"), "A.pdf", pdf_document(["One", "Two"]))
+            slot = self.upload(slot, "B.pdf", pdf_document(["Three", "Four"]))
+            slot = self.patch(slot, "edit", title=slot["title"], column=1, row=1, weeklyAdvance=True)
+        a, b = [file["id"] for file in slot["files"]]
+        for weeks, expected in [(0, (a, 1)), (1, (a, 2)), (2, (b, 1)), (7, (b, 2))]:
+            with patch("server.time", return_value=start + weeks * WEEK_SECONDS):
+                current = self.board.snapshot()["slots"][0]
+                self.assertEqual((current["currentFile"], current["currentPage"]), expected)
+                self.assertEqual(Board(self.temp.name).snapshot()["slots"][0]["revision"], current["revision"])
+        with patch("server.time", return_value=start + 7 * WEEK_SECONDS):
+            self.patch(current, "currentFile", file=a, page=2)
+        with patch("server.time", return_value=start + 8 * WEEK_SECONDS - 1):
+            self.assertEqual(self.board.snapshot()["slots"][0]["currentPage"], 2)
+        with patch("server.time", return_value=start + 8 * WEEK_SECONDS):
+            self.assertEqual(self.board.snapshot()["slots"][0]["currentFile"], b)
 
     @unittest.skipUnless(shutil.which("soffice") and shutil.which("pdfinfo"), "requires LibreOffice and Poppler")
     def test_note_and_replacement_keep_position_and_survive_restart(self):

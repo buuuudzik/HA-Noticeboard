@@ -277,3 +277,4 @@ dialog.full-preview[open] {
 .urgent-task {border-inline-start:3px solid var(--danger);padding-inline-start:.6rem}
 .urgent-task .task-date,.task-countdown {color:var(--danger)}
 .task-countdown {margin:0;font-size:.86rem;font-weight:700}
+[data-swipe-pdf] {touch-action:pan-y}

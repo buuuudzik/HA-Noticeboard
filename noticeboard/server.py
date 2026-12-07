@@ -13,6 +13,7 @@ import signal
 from shutil import copyfileobj, rmtree
 from tempfile import TemporaryDirectory
 from threading import RLock
+from time import time
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 from uuid import uuid4
 
@@ -31,6 +32,7 @@ VERSION = app_version()
 WEB = Path(__file__).with_name("web")
 ID = r"[0-9a-f]{32}"
 TYPES = {"note", "pdf", "image", "word", "excel", "text"}
+WEEK_SECONDS = 7 * 24 * 60 * 60
 COLORS = {"yellow", "pink", "green", "blue"}
 ASSETS = {"": ("index.html", "text/html"), "style.css": ("style.css", "text/css"),
           "app.js": ("app.js", "text/javascript"), "locale.js": ("locale.js", "text/javascript"),
@@ -135,8 +137,41 @@ class Board:
         temp.replace(self.path)
         self.state = state
 
+    def advance_weekly_pages(self):
+        now = int(time())
+        updated = None
+        for index, slot in enumerate(self.state["slots"]):
+            if not slot.get("weeklyAdvance") or slot["kind"] != "pdf" or not slot["files"]:
+                continue
+            since = slot.get("weeklyPageSince", now)
+            weeks = (now - since) // WEEK_SECONDS
+            if weeks <= 0:
+                continue
+            files = slot["files"]
+            start = next((i for i, file in enumerate(files) if file["id"] == slot["currentFile"]), None)
+            if start is None:
+                continue
+            page_index = slot["currentPage"] - 1 + weeks
+            target = files[-1]
+            target_page = target["pages"]
+            for candidate in files[start:]:
+                if page_index < candidate["pages"]:
+                    target, target_page = candidate, page_index + 1
+                    break
+                page_index -= candidate["pages"]
+            if updated is None:
+                updated = deepcopy(self.state)
+            changed = updated["slots"][index]
+            changed["weeklyPageSince"] = since + weeks * WEEK_SECONDS
+            if (target["id"], target_page) != (slot["currentFile"], slot["currentPage"]):
+                changed.update(currentFile=target["id"], currentPage=target_page, scrollPosition=None)
+                changed["revision"] += 1
+        if updated is not None:
+            self.commit(updated)
+
     def snapshot(self):
         with self.lock:
+            self.advance_weekly_pages()
             state = deepcopy(self.state)
         for slot in state["slots"]:
             for file in slot["files"]:
@@ -188,6 +223,10 @@ class Board:
             slot = dict(id=uuid4().hex, revision=1, kind=kind, outdated=False,
                         **self.destination(state, data))
             self.empty(slot)
+            weekly = data.get("weeklyAdvance", False)
+            require(type(weekly) is bool)
+            if weekly:
+                slot.update(weeklyAdvance=True, weeklyPageSince=int(time()))
             if kind == "note":
                 slot["note"] = string(data.get("note", ""), 12000)
             state["slots"].append(slot)
@@ -197,11 +236,17 @@ class Board:
         action = data.get("action")
         obsolete = []
         with self.lock:
+            self.advance_weekly_pages()
             state = deepcopy(self.state)
             slot = self.find(state["slots"], identity)
             self.revision(slot, data)
             if action == "edit":
                 slot.update(self.destination(state, data, identity))
+                weekly = data.get("weeklyAdvance", slot.get("weeklyAdvance", False))
+                require(type(weekly) is bool)
+                if weekly and not slot.get("weeklyAdvance"):
+                    slot["weeklyPageSince"] = int(time())
+                slot["weeklyAdvance"] = weekly
             elif action == "note":
                 require(not slot["files"] or data.get("replace") is True, "replaceRequired", 409)
                 obsolete = slot["files"]
@@ -276,6 +321,8 @@ class Board:
                     marks.pop(page, None)
             else:
                 raise NoticeError("invalidData")
+            if action in ("currentFile", "currentPage", "clear", "note") and slot.get("weeklyAdvance"):
+                slot["weeklyPageSince"] = int(time())
             slot["revision"] += 1
             self.commit(state)
             self.delete_uploads(obsolete)
@@ -283,6 +330,7 @@ class Board:
     def attach(self, identity, revision, name, replace, metadata, source, preview):
         item = dict(metadata, id=uuid4().hex, name=name, size=source.stat().st_size)
         with self.lock:
+            self.advance_weekly_pages()
             state = deepcopy(self.state)
             slot = self.find(state["slots"], identity)
             self.revision(slot, {"revision": revision})
@@ -297,8 +345,8 @@ class Board:
             slot["files"].append(item)
             if slot["currentFile"] is None:
                 self.select_first(slot)
-            elif len(slot["files"]) > 1:
-                slot["currentPage"] = 1
+                if slot.get("weeklyAdvance"):
+                    slot["weeklyPageSince"] = int(time())
             slot["outdated"] = False
             slot["revision"] += 1
             directory = self.files / item["id"]

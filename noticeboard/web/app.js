@@ -177,8 +177,29 @@ function paintSavedCutoffs(root) {
   }
 }
 
+const temporaryPages = new Map()
+
+function previewPage(slot) {
+  const draft = temporaryPages.get(slot.id)
+  const file = slot.files.find(item => item.id===draft?.fileId)
+  if (file && draft.currentFile===slot.currentFile && draft.currentPage===slot.currentPage && draft.page<=(file.pages ?? 1)) {
+    return {file,page:draft.page,temporary:true}
+  }
+  temporaryPages.delete(slot.id)
+  return {file:slot.files.find(item=>item.id===slot.currentFile),page:slot.currentPage,temporary:false}
+}
+
+function swipePreview(slot,direction) {
+  const {file,page}=previewPage(slot)
+  const next=adjacentPage(slot.files,file.id,page,direction)
+  if (!next) return
+  if (next.file.id===slot.currentFile && next.page===slot.currentPage) temporaryPages.delete(slot.id)
+  else temporaryPages.set(slot.id,{fileId:next.file.id,page:next.page,currentFile:slot.currentFile,currentPage:slot.currentPage})
+  render()
+}
+
 function notice(slot) {
-  const file = slot.files.find(item => item.id === slot.currentFile)
+  const {file,page,temporary} = previewPage(slot)
   const hasContent = Boolean(slot.note || file)
   return `<article class="notice notice-${slot.kind}${slot.outdated ? ' outdated' : ''}" data-slot="${slot.id}">
     <header class="notice-head">
@@ -195,12 +216,13 @@ function notice(slot) {
     </header>
     ${slot.outdated ? `<p class="outdated-label">${escape(t('outdated'))}</p>` : ''}
     ${slot.note ? `<div class="note-text">${escape(slot.note)}</div>` : ''}
-    ${file ? `<div class="notice-preview-frame"><button type="button" class="notice-preview" data-action="preview" data-id="${slot.id}" aria-label="${escape(t('preview')+' · '+file.name)}">
-      ${isRaster(file) ? noticeMedia(file,slot.currentPage) : '<span class="text-preview" data-text-preview></span>'}
+    ${file ? `<div class="notice-preview-frame"><button type="button" class="notice-preview" ${file.kind==='pdf'?'data-swipe-pdf':''} data-action="preview" data-id="${slot.id}" aria-label="${escape(t('preview')+' · '+file.name)}">
+      ${isRaster(file) ? noticeMedia(file,page) : '<span class="text-preview" data-text-preview></span>'}
       <span class="file-caption"><span>${escape(file.name)}</span>
         ${slot.files.length>1 ? `<small>${slot.files.length} PDF</small>` : ''}
-        ${file.pages ? `<small>${escape(t('page'))} ${slot.currentPage} / ${file.pages}</small>` : ''}</span>
+        ${file.pages ? `<small>${escape(t('page'))} ${page} / ${file.pages}</small>` : ''}</span>
     </button>${isRaster(file) ? iconButton('previewFullscreen','expandPreview',{id:slot.id,className:'preview-corner'}) : ''}</div>` : ''}
+    ${temporary ? `<div class="actions">${button('savePreviewPage','setCurrentPage',{id:slot.id})}</div>` : ''}
     ${!hasContent ? `<div class="drop-area"><strong>${escape(t('emptySlot'))}</strong><span>${escape(t('drop'))}</span></div>` : ''}
     <div class="notice-actions">
       ${button('upload','upload',{id:slot.id})}
@@ -349,11 +371,16 @@ function attachCanvas(img,canvas,strokes) {
 function populatePreviews() {
   for (const card of view.querySelectorAll('[data-slot]')) {
     const slot = slotBy(card.dataset.slot)
-    const file = slot.files.find(item=>item.id===slot.currentFile)
+    const {file,page,temporary} = previewPage(slot)
     if (!file) continue
     const img = card.querySelector('.media img')
     if (img) {
-      attachCanvas(img,card.querySelector('.media canvas'),file.strokes ?? [])
+      const canvas = card.querySelector('.media canvas')
+      if (!temporary) attachCanvas(img,canvas,file.strokes ?? [])
+      else if (file.markedPages?.includes(page)) {
+        request(`files/${file.id}/marks?page=${page}`)
+          .then(({strokes})=>attachCanvas(img,canvas,strokes)).catch(()=>{})
+      }
       img.addEventListener('error',() => {
         if (img.closest('.media')) img.closest('.media').textContent = t('previewUnavailable')
       })
@@ -482,6 +509,9 @@ function slotForm(slot) {
     </select>`)}
     ${slot ? '' : field('kind',`<select name="kind">${kinds.map(key=>option(key,t(key),'note')).join('')}</select>`)}
     ${slot ? '' : field('notes','<textarea name="note" rows="4" maxlength="12000"></textarea>')}
+    <label class="weekday"><input type="checkbox" name="weeklyAdvance" ${slot?.weeklyAdvance?'checked':''}>
+      ${escape(t('weeklyAdvance'))}</label>
+    <p class="hint">${escape(t('weeklyAdvanceHint'))}</p>
     ${scheduleFields(slot?.schedule)}
     <button class="primary" type="submit">${icon('save')}${escape(t('save'))}</button>
   </form>`)
@@ -621,8 +651,10 @@ function openScroll(slot,anchor=slot.scrollPosition) {
 }
 
 function openDocument(slot) {
-  if (slot.display === 'scroll') openScroll(slot)
-  else openViewer(slot)
+  const {file,page,temporary}=previewPage(slot)
+  if (slot.display === 'scroll') openScroll(slot,temporary ? {file:file.id,page,offset:0} : slot.scrollPosition)
+  else openViewer(slot,file,page)
+
 }
 
 function showPreviewError() {
@@ -808,7 +840,7 @@ function renderViewer() {
       </div>` : ''}
     </div>` : ''}
     <div class="viewer-frame">
-      <div class="viewer-media ${editing?'marking':''} ${compact?'viewer-zoomable':''}" tabindex="0" role="region" aria-label="${escape(t('preview'))}">
+      <div ${file.kind==='pdf'&&!viewer.full&&!editing?'data-swipe-pdf':''} class="viewer-media ${editing?'marking':''} ${compact?'viewer-zoomable':''}" tabindex="0" role="region" aria-label="${escape(t('preview'))}">
         ${isRaster(file) ? noticeMedia(file,page,{showCutoff:!editing}) : '<pre data-viewer-text></pre>'}
       </div>
       ${isRaster(file) && !editing ? iconButton(viewer.full?'exitPreview':'expandPreview',viewer.full?'exitPreview':'expandPreview',{className:'preview-corner'}) : ''}
@@ -888,6 +920,37 @@ function exportImage(file,page) {
   })
 }
 
+let swipe, suppressTapUntil=0
+document.addEventListener('pointerdown',event=>{
+  if (event.pointerType!=='touch' || !event.isPrimary || busy) return
+  const surface=event.target.closest('[data-swipe-pdf]')
+  if (surface) swipe={id:event.pointerId,x:event.clientX,y:event.clientY,surface}
+})
+document.addEventListener('pointercancel',event=>{
+  if (swipe?.id===event.pointerId) swipe=undefined
+})
+document.addEventListener('pointerup',event=>{
+  if (swipe?.id!==event.pointerId) return
+  const {x,y,surface}=swipe
+  swipe=undefined
+  const horizontal=event.clientX-x
+  if (Math.abs(horizontal)<40 || Math.abs(horizontal)<Math.abs(event.clientY-y)*1.5 || !surface.isConnected) return
+  suppressTapUntil=Date.now()+350
+  const direction=horizontal<0 ? 1 : -1
+  if (surface.dataset.id) {
+    const slot=slotBy(surface.dataset.id)
+    if (slot) swipePreview(slot,direction)
+  } else {
+    dialog.querySelector(`[data-action="${direction<0?'previous':'next'}"]:not(:disabled)`)?.click()
+  }
+})
+document.addEventListener('click',event=>{
+  if (event.detail>0 && Date.now()<suppressTapUntil && event.target.closest('[data-swipe-pdf]')) {
+    event.stopPropagation()
+    event.preventDefault()
+  }
+},true)
+
 document.addEventListener('click',async event=>{
   const tab=event.target.closest('[data-tab]')?.dataset.tab
   if (tab) {changeTab(tab);return}
@@ -907,7 +970,13 @@ document.addEventListener('click',async event=>{
     const input=action==='upload'?picker:camera
     input.value=''
     input.click()
-  } else if (action==='previewFullscreen'&&slot) openViewer(slot,undefined,undefined,null,undefined,true)
+  } else if (action==='savePreviewPage'&&slot) {
+    const {file,page,temporary}=previewPage(slot)
+    if (temporary) await run(()=>patchSlot(slot,file.id===slot.currentFile?'currentPage':'currentFile',{file:file.id,page}))
+  } else if (action==='previewFullscreen'&&slot) {
+    const {file,page}=previewPage(slot)
+    openViewer(slot,file,page,null,undefined,true)
+  }
   else if (action==='preview'&&slot) openDocument(slot)
   else if (action==='saveScroll'&&viewer?.mode==='scroll') {
     const anchor=scrollAnchor()
@@ -1079,6 +1148,7 @@ dialog.addEventListener('submit',async event=>{
   let work
   if (form.dataset.form==='slot') {
     data.schedule=scheduleFrom(values)
+    data.weeklyAdvance=values.has('weeklyAdvance')
     data.column=Number(data.column)
     data.row=Number(data.row)
     work=id?()=>patchSlot(slotBy(id),'edit',data):()=>change('slots','POST',data)

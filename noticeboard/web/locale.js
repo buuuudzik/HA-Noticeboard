@@ -22,6 +22,8 @@ export function homeAssistantLanguage(frame = window) {
 }
 
 const labels = {
+  weeklyAdvance:['Advance the PDF page weekly','Zmieniaj stronę PDF co tydzień','PDF-Seite wöchentlich wechseln'],
+  weeklyAdvanceHint:['Moves to the next page or file every seven days and stops at the last page.','Co siedem dni przechodzi do następnej strony lub pliku. Zatrzymuje się na ostatniej stronie.','Wechselt alle sieben Tage zur nächsten Seite oder Datei und hält auf der letzten Seite an.'],
   pageCutoff:['Current section begins below this line','Aktualna część zaczyna się pod linią','Der aktuelle Abschnitt beginnt unter der Linie'],
   saveCutoff:['Save line','Zapisz linię','Linie speichern'],
   removeCutoff:['Remove line','Usuń linię','Linie entfernen'],
