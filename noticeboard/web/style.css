@@ -304,7 +304,7 @@ dialog.full-preview[open] {
   user-select: none;
 }
 .curtain-handle[data-curtain-handle="bottom"] { inset-inline-start: 75%; }
-.curtain-handle[hidden] { display: none; }
+.viewer-media:not(.editing-curtains) .curtain-handle { display: none; }
 .curtain-handle:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .urgent-task {border-inline-start:3px solid var(--danger);padding-inline-start:.6rem}
 .urgent-task .task-date,.task-countdown {color:var(--danger)}

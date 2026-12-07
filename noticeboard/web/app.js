@@ -87,7 +87,7 @@ const actionIcons = {
   addSlot:'plus',addTask:'plus',upload:'upload',camera:'camera',
   editSlot:'edit',editTask:'edit',editNote:'edit',previewNote:'eye',startMarks:'mark',
   exportImage:'download',saveMarks:'save',saveScroll:'save',currentFile:'check',currentPage:'save',
-  previewFullscreen:'expand',zoomReset:'shrink',expandPreview:'expand',exitPreview:'shrink',zoomIn:'plus',zoomOut:'minus',previousMark:'left',nextMark:'right',
+  editCurtains:'edit',previewFullscreen:'expand',zoomReset:'shrink',expandPreview:'expand',exitPreview:'shrink',zoomIn:'plus',zoomOut:'minus',previousMark:'left',nextMark:'right',
   closeDialog:'close',previous:'left',next:'right',backToScroll:'left',
   clear:'trash',deleteSlot:'trash',deleteTask:'trash',removeFile:'trash',undoMark:'undo',eraseMarks:'trash',
 }
@@ -887,7 +887,9 @@ function renderViewer() {
       ${button('undoMark','undo')}${button('eraseMarks','erase')}${button('saveMarks','save',{className:'primary'})}
     </div>` : ''}
     ${!editing ? `<div class="actions preview-tools">
-      ${isRaster(file) ? `<div class="actions">
+      ${isRaster(file) ? `<button type="button" data-action="editCurtains" aria-controls="curtain-tools"
+        aria-expanded="${Boolean(viewer.editingCurtains)}">${icon(actionIcons.editCurtains)}${escape(t('editCurtains'))}</button>
+      <div id="curtain-tools" class="actions" ${viewer.editingCurtains?'':'hidden'}>
         ${button('toggleTopCurtain',curtains.top===null?'addTopCurtain':'removeTopCurtain')}
         ${button('toggleBottomCurtain',curtains.bottom===null?'addBottomCurtain':'removeBottomCurtain')}
       </div>` : fullscreenButton()}
@@ -899,7 +901,7 @@ function renderViewer() {
       </div>` : ''}
     </div>` : ''}
     <div class="viewer-frame">
-      <div ${file.kind==='pdf'&&!viewer.full&&!editing?'data-swipe-pdf':''} class="viewer-media ${editing?'marking':''} ${compact?'viewer-zoomable':''}" tabindex="0" role="region" aria-label="${escape(t('preview'))}">
+      <div ${file.kind==='pdf'&&!viewer.full&&!editing?'data-swipe-pdf':''} class="viewer-media ${editing?'marking':''} ${compact?'viewer-zoomable':''} ${!editing&&viewer.editingCurtains?'editing-curtains':''}" tabindex="0" role="region" aria-label="${escape(t('preview'))}">
         ${isRaster(file) ? noticeMedia(file,page,{curtainHandles:!editing,highlight:!editing && (state.highlightTerms?.length || slot.highlightTerms?.length)}) : '<pre data-viewer-text></pre>'}
       </div>
       ${isRaster(file) && !editing ? iconButton(viewer.full?'exitPreview':'expandPreview',viewer.full?'exitPreview':'expandPreview',{className:'preview-corner'}) : ''}
@@ -1125,7 +1127,13 @@ document.addEventListener('click',async event=>{
       const updated=await run(()=>patchSlot({...current,revision:viewer.revision},'marks',{file:file.id,page,strokes:viewer.strokes}))
       if (updated) openViewer(slotBy(current.id),file,page)
     }
-    if ((action==='toggleTopCurtain'||action==='toggleBottomCurtain') && isRaster(file) && !viewer.editing) {
+    if (action==='editCurtains') {
+      viewer.editingCurtains=!viewer.editingCurtains
+      control.setAttribute('aria-expanded',String(viewer.editingCurtains))
+      dialog.querySelector('#curtain-tools').hidden=!viewer.editingCurtains
+      dialog.querySelector('.viewer-media').classList.toggle('editing-curtains',viewer.editingCurtains)
+    }
+    if ((action==='toggleTopCurtain'||action==='toggleBottomCurtain') && viewer.editingCurtains && !viewer.editing) {
       const edge=action==='toggleTopCurtain'?'top':'bottom'
       const curtains=pageCurtains(file.pageCutoffs?.[page])
       const initial=edge==='top' ? Math.min(25,(curtains.bottom ?? 99)-curtainGap) :
@@ -1181,7 +1189,7 @@ async function saveCurtains(curtains) {
 
 dialog.addEventListener('pointerdown',event=>{
   const handle=event.target.closest('[data-curtain-handle]')
-  if (!handle || busy || curtainDrag || event.button!==0) return
+  if (!handle || !viewer?.editingCurtains || busy || curtainDrag || event.button!==0) return
   const {file}=viewerFile()
   const edge=handle.dataset.curtainHandle
   const original=pageCurtains(file.pageCutoffs?.[viewer.page])
@@ -1211,7 +1219,7 @@ for (const type of ['pointerup','pointercancel','lostpointercapture']) {
 }
 dialog.addEventListener('keydown',event=>{
   const handle=event.target.closest('[data-curtain-handle]')
-  if (!handle || !['ArrowUp','ArrowDown','Home','End'].includes(event.key)) return
+  if (!handle || !viewer?.editingCurtains || !['ArrowUp','ArrowDown','Home','End'].includes(event.key)) return
   event.preventDefault()
   if (busy || curtainDrag) return
   const {file}=viewerFile()

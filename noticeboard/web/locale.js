@@ -27,6 +27,7 @@ const labels = {
   pdfHighlights:['Automatically highlight text in PDFs','Automatyczne podświetlanie tekstu w PDF','Text in PDFs automatisch markieren'],
   pdfHighlightsHint:['Enter one phrase per line, up to 20 phrases of 100 characters. Requires selectable text in the PDF.','Wpisz jedną frazę w wierszu, maksymalnie 20 fraz po 100 znaków. PDF musi zawierać tekst, który można zaznaczyć.','Eine Phrase je Zeile, bis zu 20 Phrasen mit je 100 Zeichen. Der Text im PDF muss auswählbar sein.'],
   weeklyAdvanceHint:['Moves to the next page or file every seven days and stops at the last page.','Co siedem dni przechodzi do następnej strony lub pliku. Zatrzymuje się na ostatniej stronie.','Wechselt alle sieben Tage zur nächsten Seite oder Datei und hält auf der letzten Seite an.'],
+  editCurtains:['Edit curtains','Edycja zasłon','Abdeckungen bearbeiten'],
   topCurtain:['Top curtain','Górna zasłona','Obere Abdeckung'],
   bottomCurtain:['Bottom curtain','Dolna zasłona','Untere Abdeckung'],
   addTopCurtain:['Cover from top','Zasłoń od góry','Von oben abdecken'],
