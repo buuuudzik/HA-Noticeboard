@@ -33,6 +33,8 @@ W zakładce **Terminy** możesz dodać zadanie jednorazowe lub miesięczne. Dla 
 
 Jedno miejsce może mieć do 12 PDF-ów albo pojedyncze zdjęcie, plik Word, Excel lub TXT w UTF-8. PDF-y, Word, Excel i TXT wyświetlają się jako obrazy kolejnych stron. Limit to 40 MB na plik. Dane są przechowywane lokalnie przez dodatek. Użytkownicy z dostępem do panelu mogą edytować tablicę. Zobacz też **Instrukcję** w aplikacji.
 
+W ustawieniach elementu jest pole **Automatyczne podświetlanie tekstu w PDF**. Wpisz po jednej frazie w wierszu. Frazy wspólne dla wszystkich PDF-ów wpisz w **Ustawienia → Globalne podświetlanie tekstu w PDF**. Pasujące fragmenty pojawią się w podglądzie PDF-ów tego elementu, także na pełnym ekranie i w trybie przewijania. Skany wymagają warstwy tekstowej.
+
 W podglądzie dokumentu dotknij ikony pełnego ekranu w prawym górnym rogu. Zbliż lub rozsuń dwa palce, by zmienić powiększenie, a jednym palcem przesuń stronę. **Poprzednie zaznaczenie** i **Następne zaznaczenie** przenoszą do zapisanych zaznaczeń, również na innych stronach i w kolejnych plikach. W sekcji **Kolejność plików** możesz przesuwać dokumenty w górę lub w dół. Przyciski **−** i **+** przechodzą kolejno przez wszystkie strony w ustalonej kolejności.
 
 Na bieżącej stronie lub zdjęciu ustaw suwak w opcjach pliku i wybierz **Zapisz linię**. Część nad linią zostanie wyszarzona. Do terminu możesz dodać godzinę i przewidywany czas wykonania. Tablica i lista terminów pokazują pozostały czas oraz komunikat, gdy trzeba zacząć.

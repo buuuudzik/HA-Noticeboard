@@ -1,7 +1,7 @@
 name: Noticeboard
 url: https://github.com/buuuudzik/HA-Noticeboard
 slug: noticeboard
-version: "0.1.11"
+version: "0.1.12"
 description: A shared noticeboard for announcements, schedules and marked-up photos
 arch:
   - amd64

@@ -17,7 +17,7 @@ from time import time
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 from uuid import uuid4
 
-from attachments import MAX_FILE, NoticeError, inspect_file, render_pdf_page
+from attachments import MAX_FILE, NoticeError, inspect_file, pdf_highlights, render_pdf_page
 
 def app_version():
     try:
@@ -97,6 +97,11 @@ def checked_schedule(value):
             result[side + "Month"] = month
             result[side + "Day"] = integer(value.get(side + "Day"), 1, monthrange(2000, month)[1])
     return result
+
+
+def checked_highlight_terms(terms):
+    require(isinstance(terms, list) and len(terms) <= 20)
+    return list(dict.fromkeys(filter(None, (string(term, 100).strip() for term in terms))))
 
 
 def checked_strokes(value):
@@ -200,7 +205,11 @@ class Board:
                         for slot in state["slots"]), "placeTaken", 409)
         display = data.get("display", "pages")
         require(display in ("pages", "scroll"))
-        return {"title": title, "column": column, "row": row, "display": display, "schedule": checked_schedule(data.get("schedule"))}
+        result = {"title": title, "column": column, "row": row, "display": display,
+                  "schedule": checked_schedule(data.get("schedule"))}
+        if "highlightTerms" in data:
+            result["highlightTerms"] = checked_highlight_terms(data["highlightTerms"])
+        return result
 
     @staticmethod
     def empty(slot):
@@ -363,11 +372,17 @@ class Board:
 
     def file(self, identity):
         with self.lock:
+            global_terms = self.state.get("highlightTerms", [])
             for slot in self.state["slots"]:
                 for item in slot["files"]:
                     if item["id"] == identity:
-                        return deepcopy(item), self.files / identity
+                        return deepcopy(item), self.files / identity, global_terms + slot.get("highlightTerms", [])
         raise NoticeError("missing", 404)
+
+    def update_highlight_terms(self, data):
+        terms = checked_highlight_terms(data.get("highlightTerms"))
+        with self.lock:
+            self.commit(dict(self.state, highlightTerms=terms))
 
     def edit_task(self, identity, data):
         with self.lock:
@@ -511,10 +526,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"version": VERSION})
             if path == "/api/board":
                 return self.json(board.snapshot())
-            match = re.fullmatch(rf"/api/files/({ID})/(original|image|page|text|marks)", path)
+            match = re.fullmatch(rf"/api/files/({ID})/(original|image|page|text|marks|highlights)", path)
             require(match is not None, "missing", 404)
             identity, action = match.groups()
-            item, directory = board.file(identity)
+            item, directory, terms = board.file(identity)
             if action == "original":
                 return self.send_file(directory / "original", "application/octet-stream", download=item["name"])
             if action == "image" and item["kind"] == "image":
@@ -527,6 +542,8 @@ class Handler(BaseHTTPRequestHandler):
             page = integer(int(raw_page), 1, item.get("pages", 1))
             if action == "marks" and (item["kind"] == "image" or item.get("pages")):
                 return self.json({"strokes": item.get("marks", {}).get(str(page), [])})
+            if action == "highlights" and item["kind"] == "pdf":
+                return self.json({"matches": pdf_highlights(directory / "original", page, terms)})
             if action == "page" and item.get("pages"):
                 source = directory / ("original" if item["kind"] == "pdf" else "preview")
                 return self.payload(render_pdf_page(source, page), "image/png", cached=True)
@@ -537,6 +554,8 @@ class Handler(BaseHTTPRequestHandler):
             board.create_slot(self.data())
         elif path == "/api/tasks" and method == "POST":
             board.edit_task(None, self.data())
+        elif path == "/api/settings/highlights" and method == "PATCH":
+            board.update_highlight_terms(self.data())
         elif method == "POST" and (match := re.fullmatch(rf"/api/slots/({ID})/files", path)):
             self.uploads(board, match[1], query)
         elif method == "PATCH" and (match := re.fullmatch(rf"/api/(slots|tasks)/({ID})", path)):

@@ -262,6 +262,14 @@ dialog.full-preview[open] {
   .full-preview .preview-tools { gap: .3rem .6rem; }
 }
 
+.pdf-highlights { position: absolute; inset: 0; pointer-events: none; }
+.pdf-highlights > span {
+  position: absolute;
+  background: #ffce3866;
+  outline: 1px solid #d88a00;
+  border-radius: 2px;
+}
+
 .page-cutoff {
   position: absolute;
   inset: 0 0 auto;

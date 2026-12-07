@@ -23,6 +23,9 @@ export function homeAssistantLanguage(frame = window) {
 
 const labels = {
   weeklyAdvance:['Advance the PDF page weekly','Zmieniaj stronę PDF co tydzień','PDF-Seite wöchentlich wechseln'],
+  globalPdfHighlights:['Global PDF highlights','Globalne podświetlanie tekstu w PDF','Globale PDF-Markierungen'],
+  pdfHighlights:['Automatically highlight text in PDFs','Automatyczne podświetlanie tekstu w PDF','Text in PDFs automatisch markieren'],
+  pdfHighlightsHint:['Enter one phrase per line, up to 20 phrases of 100 characters. Requires selectable text in the PDF.','Wpisz jedną frazę w wierszu, maksymalnie 20 fraz po 100 znaków. PDF musi zawierać tekst, który można zaznaczyć.','Eine Phrase je Zeile, bis zu 20 Phrasen mit je 100 Zeichen. Der Text im PDF muss auswählbar sein.'],
   weeklyAdvanceHint:['Moves to the next page or file every seven days and stops at the last page.','Co siedem dni przechodzi do następnej strony lub pliku. Zatrzymuje się na ostatniej stronie.','Wechselt alle sieben Tage zur nächsten Seite oder Datei und hält auf der letzten Seite an.'],
   pageCutoff:['Current section begins below this line','Aktualna część zaczyna się pod linią','Der aktuelle Abschnitt beginnt unter der Linie'],
   saveCutoff:['Save line','Zapisz linię','Linie speichern'],

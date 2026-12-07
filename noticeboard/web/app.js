@@ -162,10 +162,11 @@ async function run(work,{silent=false}={}) {
   } finally {busy = false}
 }
 
-function noticeMedia(file,page,{lazy=false,overlay=canMark(file),showCutoff=true}={}) {
+function noticeMedia(file,page,{lazy=false,overlay=canMark(file),showCutoff=true,highlight=false}={}) {
   const cutoff=showCutoff ? file.pageCutoffs?.[page] : undefined
   return `<span class="media">
     <img alt="" ${lazy?'loading="lazy" decoding="async"':''} src="${urlFor(file,file.kind === 'image' ? 'image' : 'page',page)}">
+    ${highlight && file.kind==='pdf' ? `<span class="pdf-highlights" data-highlights="${file.id}" data-page="${page}" aria-hidden="true"></span>` : ''}
     ${overlay ? '<canvas aria-hidden="true"></canvas>' : ''}
     ${showCutoff ? `<span class="page-cutoff" aria-hidden="true" ${Number.isInteger(cutoff)?`data-cutoff="${cutoff}"`:'hidden'}></span>` : ''}
   </span>`
@@ -174,6 +175,30 @@ function noticeMedia(file,page,{lazy=false,overlay=canMark(file),showCutoff=true
 function paintSavedCutoffs(root) {
   for (const overlay of root.querySelectorAll('.page-cutoff[data-cutoff]')) {
     overlay.style.setProperty('--cutoff',Number(overlay.dataset.cutoff)+'%')
+  }
+}
+
+let highlightRequests = Promise.resolve()
+
+function paintPdfHighlights(root) {
+  for (const layer of root.querySelectorAll('[data-highlights]')) {
+    const img = layer.parentElement.querySelector('img')
+    const load = () => {
+      highlightRequests = highlightRequests.then(async () => {
+        if (!layer.isConnected) return
+        const {matches} = await request(`files/${layer.dataset.highlights}/highlights?page=${layer.dataset.page}`)
+        if (!layer.isConnected) return
+        layer.replaceChildren(...matches.map(bounds => {
+          const mark = document.createElement('span')
+          for (const [index, property] of ['left','top','width','height'].entries()) {
+            mark.style[property] = bounds[index]*100+'%'
+          }
+          return mark
+        }))
+      }).catch(() => {})
+    }
+    if (img.complete && img.naturalWidth) load()
+    else img.addEventListener('load',load,{once:true})
   }
 }
 
@@ -217,7 +242,7 @@ function notice(slot) {
     ${slot.outdated ? `<p class="outdated-label">${escape(t('outdated'))}</p>` : ''}
     ${slot.note ? `<div class="note-text">${escape(slot.note)}</div>` : ''}
     ${file ? `<div class="notice-preview-frame"><button type="button" class="notice-preview" ${file.kind==='pdf'?'data-swipe-pdf':''} data-action="preview" data-id="${slot.id}" aria-label="${escape(t('preview')+' · '+file.name)}">
-      ${isRaster(file) ? noticeMedia(file,page) : '<span class="text-preview" data-text-preview></span>'}
+      ${isRaster(file) ? noticeMedia(file,page,{highlight:(state.highlightTerms?.length || slot.highlightTerms?.length)}) : '<span class="text-preview" data-text-preview></span>'}
       <span class="file-caption"><span>${escape(file.name)}</span>
         ${slot.files.length>1 ? `<small>${slot.files.length} PDF</small>` : ''}
         ${file.pages ? `<small>${escape(t('page'))} ${page} / ${file.pages}</small>` : ''}</span>
@@ -339,6 +364,15 @@ function guideView() {
       <p>${escape(t('guide'+key+'Text'))}</p></section>`).join('')}</div>`
 }
 
+function highlightField(label, terms, hintId) {
+  return `${field(label,`<textarea name="highlightTerms" rows="3" maxlength="2019" aria-describedby="${hintId}">${escape((terms ?? []).join('\n'))}</textarea>`)}
+    <p class="hint" id="${hintId}">${escape(t('pdfHighlightsHint'))}</p>`
+}
+
+function readHighlightTerms(text) {
+  return text.split(/\r?\n/).map(term=>term.trim()).filter(Boolean)
+}
+
 function settingsView() {
   return `<div class="page-head"><h1>${escape(t('settings'))}</h1></div><section class="settings">
     ${field('language',`<select id="language">${option('auto',t('languageAuto'),preference)}${Object.entries(languages).map(([key,label])=>option(key,label,preference)).join('')}</select>`)}
@@ -346,6 +380,10 @@ function settingsView() {
       <span>${escape(t('showClock'))}</span></label>
     <p class="hint" id="clock-hint">${escape(t('showClockHint'))}</p>
   </section>
+  <form class="settings" data-global-highlights>
+    ${highlightField('globalPdfHighlights',state.highlightTerms,'global-highlights-hint')}
+    <button class="primary" type="submit">${icon('save')}${escape(t('save'))}</button>
+  </form>
   <section class="settings about-panel">
     <h2>${escape(t('aboutTitle'))}</h2>
     <p class="hint">${escape(t('aboutVersion'))} <span data-app-version>${escape(aboutVersion)}</span></p>
@@ -399,10 +437,18 @@ function render() {
     if (item.dataset.tab === activeTab) item.setAttribute('aria-current','page')
     else item.removeAttribute('aria-current')
   }
+  const globalInput = view.querySelector('[data-global-highlights] textarea')
+  const globalDraft = globalInput && globalInput.value !== globalInput.defaultValue ? globalInput.value : null
   const completedOpen = view.querySelector('.completed')?.open
   view.innerHTML = !ready && ['board','now','tasks'].includes(activeTab) ?
     `<p class="empty">${escape(t('loading'))}</p>` : {board:boardView,now:nowView,tasks:tasksView,guide:guideView,settings:settingsView}[activeTab]()
+  const nextGlobalInput = view.querySelector('[data-global-highlights] textarea')
+  if (nextGlobalInput && globalDraft !== null &&
+      readHighlightTerms(globalDraft).join('\n') !== nextGlobalInput.defaultValue) {
+    nextGlobalInput.value = globalDraft
+  }
   paintSavedCutoffs(view)
+  paintPdfHighlights(view)
   if (completedOpen && view.querySelector('.completed')) view.querySelector('.completed').open = true
   if (activeTab === 'board'||activeTab === 'now') {
     updateClock()
@@ -423,6 +469,7 @@ function openDialog(label,body,wide=false,full=false) {
   dialog.innerHTML = `<header class="dialog-head"><h2 id="dialog-title">${escape(t(label))}</h2>
     ${button('closeDialog','close')}</header><p data-dialog-error class="error" role="alert" hidden></p>${body}`
   paintSavedCutoffs(dialog)
+  paintPdfHighlights(dialog)
   if (!dialog.open) {
     dialogScrollY = window.scrollY
     document.body.style.setProperty('--dialog-scroll-top', -dialogScrollY+'px')
@@ -512,6 +559,7 @@ function slotForm(slot) {
     <label class="weekday"><input type="checkbox" name="weeklyAdvance" ${slot?.weeklyAdvance?'checked':''}>
       ${escape(t('weeklyAdvance'))}</label>
     <p class="hint">${escape(t('weeklyAdvanceHint'))}</p>
+    ${highlightField('pdfHighlights',slot?.highlightTerms,'pdf-highlights-hint')}
     ${scheduleFields(slot?.schedule)}
     <button class="primary" type="submit">${icon('save')}${escape(t('save'))}</button>
   </form>`)
@@ -631,7 +679,7 @@ function openScroll(slot,anchor=slot.scrollPosition) {
         return `<article class="scroll-page" data-file="${file.id}" data-page="${page}">
           <header><span>${escape(file.name)}${file.pages ? ' · '+escape(t('page'))+' '+page+' / '+file.pages : ''}</span>
             <button type="button" data-action="scrollPage" data-id="${file.id}" data-page="${page}">${escape(t('inspectPage'))}</button></header>
-          <div class="scroll-image">${noticeMedia(file,page,{lazy:true,overlay:file.markedPages?.includes(page)})}</div>
+          <div class="scroll-image">${noticeMedia(file,page,{lazy:true,overlay:file.markedPages?.includes(page),highlight:(state.highlightTerms?.length || slot.highlightTerms?.length)})}</div>
         </article>`
       }).join('')).join('')}
     </div>`,true,viewer.full)
@@ -841,7 +889,7 @@ function renderViewer() {
     </div>` : ''}
     <div class="viewer-frame">
       <div ${file.kind==='pdf'&&!viewer.full&&!editing?'data-swipe-pdf':''} class="viewer-media ${editing?'marking':''} ${compact?'viewer-zoomable':''}" tabindex="0" role="region" aria-label="${escape(t('preview'))}">
-        ${isRaster(file) ? noticeMedia(file,page,{showCutoff:!editing}) : '<pre data-viewer-text></pre>'}
+        ${isRaster(file) ? noticeMedia(file,page,{showCutoff:!editing,highlight:!editing && (state.highlightTerms?.length || slot.highlightTerms?.length)}) : '<pre data-viewer-text></pre>'}
       </div>
       ${isRaster(file) && !editing ? iconButton(viewer.full?'exitPreview':'expandPreview',viewer.full?'exitPreview':'expandPreview',{className:'preview-corner'}) : ''}
     </div>
@@ -1148,6 +1196,7 @@ dialog.addEventListener('submit',async event=>{
   let work
   if (form.dataset.form==='slot') {
     data.schedule=scheduleFrom(values)
+    data.highlightTerms=readHighlightTerms(data.highlightTerms)
     data.weeklyAdvance=values.has('weeklyAdvance')
     data.column=Number(data.column)
     data.row=Number(data.row)
@@ -1166,6 +1215,20 @@ dialog.addEventListener('submit',async event=>{
     work=id?()=>patchTask(taskBy(id),'edit',data):()=>change('tasks','POST',data)
   }
   if (work&&await run(work)) closeDialog(true)
+})
+
+view.addEventListener('submit',async event=>{
+  if (!event.target.matches('[data-global-highlights]')) return
+  event.preventDefault()
+  const form=event.target
+  const highlightTerms=readHighlightTerms(new FormData(form).get('highlightTerms'))
+  const submit=form.querySelector('button[type="submit"]')
+  submit.disabled=true
+  try {
+    await run(()=>change('settings/highlights','PATCH',{highlightTerms}))
+  } finally {
+    submit.disabled=false
+  }
 })
 
 view.addEventListener('dragover',event=>{

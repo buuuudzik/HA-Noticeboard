@@ -108,6 +108,31 @@ class BoardTest(unittest.TestCase):
         query = urlencode({"name": name, "revision": slot["revision"], "replace": int(replace)})
         return self.call(f'/api/slots/{slot["id"]}/files?{query}', "POST", body=body)["slots"][0]
 
+    @unittest.skipUnless(shutil.which("pdftotext"), "requires Poppler")
+    def test_pdf_highlights_follow_slot_terms_and_document_pages(self):
+        slot = self.upload(self.slot("pdf"), "A.pdf", pdf_document(["Team Briefing", "Teamwork", "team briefing"]))
+        edit = dict(title=slot["title"], column=1, row=1)
+        slot = self.patch(slot, "edit", **edit, highlightTerms=["  TEAM briefing  ", "team", " "])
+        url = f'/api/files/{slot["currentFile"]}/highlights?page='
+        first = self.call(url + "1")["matches"]
+        self.assertEqual(len(first), 2)
+        self.assertTrue(all(0 <= value <= 1 for rectangle in first for value in rectangle))
+        self.assertAlmostEqual(first[0][0], 55 / 595, places=4)
+        self.assertEqual(self.call(url + "2"), {"matches": []})
+        self.assertEqual(len(self.call(url + "3")["matches"]), 2)
+        self.assertEqual(Board(self.temp.name).snapshot()["slots"][0]["highlightTerms"], ["TEAM briefing", "team"])
+        slot = self.patch(slot, "edit", **edit)
+        self.assertEqual(len(self.call(url + "1")["matches"]), 2)
+        self.patch(slot, "edit", **edit, highlightTerms=[])
+        self.assertEqual(self.call(url + "1"), {"matches": []})
+        self.call("/api/settings/highlights", "PATCH", {"highlightTerms": ["teamwork", "team briefing"]})
+        self.assertEqual(len(self.call(url + "2")["matches"]), 1)
+        self.assertEqual(len(self.call(url + "1")["matches"]), 1)
+        self.assertEqual(Board(self.temp.name).snapshot()["highlightTerms"], ["teamwork", "team briefing"])
+        slot = self.board.snapshot()["slots"][0]
+        self.patch(slot, "edit", **edit, highlightTerms=["team", "team briefing"])
+        self.assertEqual(len(self.call(url + "1")["matches"]), 2)
+
     @unittest.skipUnless(shutil.which("pdfinfo"), "requires Poppler")
     def test_weekly_pdf_advance_follows_page_and_file_order(self):
         start = 1_800_000_000

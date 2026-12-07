@@ -43,6 +43,8 @@ For a local installation, copy the inner `noticeboard` directory (the one contai
 4. Choose **Highlight** on a photo or a document page. Draw with your finger or mouse, then save. Markings are stored per page without changing the source. **Save marked image** downloads a PNG with the overlay applied.
 5. Use **Read note** for a read-only view. **Write a note** opens the editor and asks before discarding unsaved changes. Use the card menu to mark content outdated or clear the place. Clearing keeps its title, position and most recent format. You can replace it with a different supported format next time.
 
+**Automatically highlight text in PDFs** is available when editing a board item. Enter one phrase per line. Use **Settings → Global PDF highlights** to apply phrases to every PDF on the board. Matches appear as you browse the item’s PDFs, including in fullscreen and scroll mode. Scanned pages need a searchable text layer.
+
 ## Show notices in Now
 
 In a place’s editor, open **Show in Now**. Set a daily schedule, selected weekdays, a range of days in the month or a date range in the year. You can also limit the hours. To show a rota every Thursday, select **Selected weekdays** and Thursday. For a shift from Thursday at 22:00 until Friday at 06:00, assign Thursday and enter those hours. Empty and outdated places remain on **Board** and stay out of **Now**.
