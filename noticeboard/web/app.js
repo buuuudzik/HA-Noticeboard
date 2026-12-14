@@ -43,7 +43,7 @@ function syncLanguage() {
   return true
 }
 
-let activeTab = 'board'
+let activeTab = 'now'
 let state = {slots:[],tasks:[]}, ready = false, busy = false
 let uploadSlot, viewer, stroke, dialogReturn, dialogScrollY
 let marksColor = 'yellow', marksWidth = .028, currentDay = todayISO(), nowMinute = Math.floor(Date.now()/60000)
@@ -224,18 +224,34 @@ function previewPage(slot) {
   return currentPreview(slot)
 }
 
+function todayFragment(slot,file,page) {
+  const {top,bottom} = pageCurtains(file.pageCutoffs?.[page])
+  const cropped = (top ?? 0) < (bottom ?? 100) && (top !== null || bottom !== null)
+  return `<div class="today-fragment" ${cropped ? 'data-crop' : ''}>
+    ${noticeMedia(file,page,{showCurtains:false,highlight:state.highlightTerms?.length || slot.highlightTerms?.length})}
+  </div>`
+}
+
 function todayNotice(slot) {
   const {file,page} = currentPreview(slot)
-  const {top,bottom} = pageCurtains(file?.pageCutoffs?.[page])
-  const cropped = (top ?? 0) < (bottom ?? 100) && (top !== null || bottom !== null)
+  const raster = isRaster(file)
   return `<article class="notice notice-${slot.kind} today-notice" data-today-slot="${slot.id}">
-    <h2>${escape(slot.title)}</h2>
+    <header class="today-heading"><h2>${escape(slot.title)}</h2>
+      ${raster ? iconButton('previewToday','expandPreview',{id:slot.id,className:'today-expand'}) : ''}</header>
     ${slot.note ? `<div class="note-text">${escape(slot.note)}</div>` : ''}
-    ${file ? isRaster(file)
-      ? `<div class="today-fragment" ${cropped ? 'data-crop' : ''}>
-        ${noticeMedia(file,page,{showCurtains:false,highlight:state.highlightTerms?.length || slot.highlightTerms?.length})}
-      </div>` : '<div class="text-preview" data-text-preview></div>' : ''}
+    ${file ? raster ? todayFragment(slot,file,page) : '<div class="text-preview" data-text-preview></div>' : ''}
   </article>`
+}
+
+function openTodayPreview(slot) {
+  const {file,page} = currentPreview(slot)
+  if (!isRaster(file)) return
+  openDialog('preview',`<div class="today-fullscreen">${todayFragment(slot,file,page)}</div>`,true,true)
+  dialog.querySelector('#dialog-title').textContent = slot.title
+  const fragment = dialog.querySelector('.today-fragment')
+  const img = fragment.querySelector('img')
+  fitTodayFragment(fragment,img,file,page)
+  attachCanvas(img,fragment.querySelector('canvas'),file.strokes ?? [])
 }
 
 function currentPreview(slot) {
@@ -437,6 +453,31 @@ function attachCanvas(img,canvas,strokes) {
   if (img.complete) paint()
 }
 
+function fitTodayFragment(fragment,img,file,page) {
+  const {top,bottom} = pageCurtains(file.pageCutoffs?.[page])
+  const cropped = fragment.hasAttribute('data-crop')
+  const fit = () => {
+    if (!img.naturalWidth) return
+    const fraction = cropped ? ((bottom ?? 100)-(top ?? 0))/100 : 1
+    fragment.style.setProperty('--fragment-ratio',img.naturalWidth/(img.naturalHeight*fraction))
+    if (cropped) {
+      fragment.style.setProperty('--crop-shift',-(top ?? 0)+'%')
+      fragment.classList.add('cropped')
+    }
+    fragment.classList.add('fragment-ready')
+  }
+  const unavailable = () => {
+    fragment.classList.add('fragment-error')
+    fragment.textContent = t('previewUnavailable')
+  }
+  img.addEventListener('load',fit,{once:true})
+  img.addEventListener('error',unavailable,{once:true})
+  if (img.complete) {
+    if (img.naturalWidth) fit()
+    else unavailable()
+  }
+}
+
 function populatePreviews() {
   for (const card of view.querySelectorAll('[data-slot],[data-today-slot]')) {
     const compact = card.hasAttribute('data-today-slot')
@@ -445,30 +486,19 @@ function populatePreviews() {
     if (!file) continue
     const img = card.querySelector('.media img')
     if (img) {
-      const fragment = card.querySelector('[data-crop]')
-      if (fragment) {
-        const {top,bottom} = pageCurtains(file.pageCutoffs?.[page])
-        const crop = () => {
-          if (!img.naturalWidth) return
-          fragment.style.aspectRatio = img.naturalWidth / (img.naturalHeight * ((bottom ?? 100)-(top ?? 0))/100)
-          fragment.style.setProperty('--crop-shift', -(top ?? 0)+'%')
-          fragment.classList.add('cropped')
-        }
-        img.addEventListener('load',crop,{once:true})
-        if (img.complete) crop()
-      }
+      const fragment = compact && card.querySelector('.today-fragment')
+      if (fragment) fitTodayFragment(fragment,img,file,page)
       const canvas = card.querySelector('.media canvas')
       if (!temporary) attachCanvas(img,canvas,file.strokes ?? [])
       else if (file.markedPages?.includes(page)) {
         request(`files/${file.id}/marks?page=${page}`)
           .then(({strokes})=>attachCanvas(img,canvas,strokes)).catch(()=>{})
       }
-      const unavailable = () => {
-        if (fragment) fragment.textContent = t('previewUnavailable')
-        else img.closest('.media').textContent = t('previewUnavailable')
+      if (!fragment) {
+        const unavailable = () => {img.closest('.media').textContent = t('previewUnavailable')}
+        img.addEventListener('error',unavailable,{once:true})
+        if (img.complete && !img.naturalWidth) unavailable()
       }
-      img.addEventListener('error',unavailable,{once:true})
-      if (img.complete && !img.naturalWidth) unavailable()
     }
     const text = card.querySelector('[data-text-preview]')
     if (text) request('files/'+file.id+'/text')
@@ -1078,7 +1108,8 @@ document.addEventListener('click',async event=>{
   } else if (action==='savePreviewPage'&&slot) {
     const {file,page,temporary}=previewPage(slot)
     if (temporary) await run(()=>patchSlot(slot,file.id===slot.currentFile?'currentPage':'currentFile',{file:file.id,page}))
-  } else if (action==='previewFullscreen'&&slot) {
+  } else if (action==='previewToday'&&slot) openTodayPreview(slot)
+  else if (action==='previewFullscreen'&&slot) {
     const {file,page}=previewPage(slot)
     openViewer(slot,file,page,null,undefined,true)
   }

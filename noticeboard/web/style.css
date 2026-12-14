@@ -355,3 +355,11 @@ dialog.full-preview[open] {
 .today-fragment.cropped .media { position: absolute; inset: 0 0 auto; transform: translateY(var(--crop-shift)); }
 .today-tasks { padding: .4rem .55rem; margin-bottom: .55rem; }
 .today-tasks .task { padding-block: .3rem; margin-block-start: .2rem; }
+.today-heading { display: flex; align-items: center; justify-content: space-between; gap: .35rem; }
+.today-expand { min-width: 32px; min-height: 32px; padding: .25rem; }
+.today-expand .icon { margin: 0; }
+.today-fragment.cropped { aspect-ratio: var(--fragment-ratio); }
+.today-fullscreen { flex: 1 1 0; min-height: 0; display: grid; place-items: center; container-type: size; }
+.today-fullscreen .today-fragment { width: min(100%, calc(100cqh * var(--fragment-ratio, 1))); }
+.today-fullscreen .today-fragment:not(.fragment-ready) .media { visibility: hidden; }
+.today-fullscreen .fragment-error { width: auto; }
