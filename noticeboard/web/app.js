@@ -87,7 +87,7 @@ const actionIcons = {
   addSlot:'plus',addTask:'plus',upload:'upload',camera:'camera',
   editSlot:'edit',editTask:'edit',editNote:'edit',previewNote:'eye',startMarks:'mark',
   exportImage:'download',saveMarks:'save',saveScroll:'save',currentFile:'check',currentPage:'save',
-  previewFullscreen:'expand',zoomReset:'shrink',expandPreview:'expand',exitPreview:'shrink',zoomIn:'plus',zoomOut:'minus',previousMark:'left',nextMark:'right',
+  previewFullscreen:'expand',previewToday:'expand',zoomReset:'shrink',expandPreview:'expand',exitPreview:'shrink',zoomIn:'plus',zoomOut:'minus',previousMark:'left',nextMark:'right',
   closeDialog:'close',previous:'left',next:'right',backToScroll:'left',
   clear:'trash',deleteSlot:'trash',deleteTask:'trash',removeFile:'trash',undoMark:'undo',eraseMarks:'trash',
 }
@@ -237,7 +237,7 @@ function todayNotice(slot) {
   const raster = isRaster(file)
   return `<article class="notice notice-${slot.kind} today-notice" data-today-slot="${slot.id}">
     <header class="today-heading"><h2>${escape(slot.title)}</h2>
-      ${raster ? iconButton('previewToday','expandPreview',{id:slot.id,className:'today-expand'}) : ''}</header>
+      ${raster ? button('previewToday','expandPreview',{id:slot.id,className:'today-expand'}) : ''}</header>
     ${slot.note ? `<div class="note-text">${escape(slot.note)}</div>` : ''}
     ${file ? raster ? todayFragment(slot,file,page) : '<div class="text-preview" data-text-preview></div>' : ''}
   </article>`
