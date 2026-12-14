@@ -340,3 +340,18 @@ dialog.full-preview[open] {
 .urgent-task .task-date,.task-countdown {color:var(--danger)}
 .task-countdown {margin:0;font-size:.86rem;font-weight:700}
 [data-swipe-pdf] {touch-action:pan-y}
+
+.today-lanes, .today-lanes .lane { gap: .55rem; }
+.today-lanes:has(> .lane:only-child) { grid-template-columns: minmax(0,48rem); }
+@media (min-width: 641px) {
+  .today-lanes:has(> .lane:nth-child(2):last-child) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+.today-notice { padding: .38rem .5rem; gap: .3rem; border-top-width: 2px; box-shadow: none; }
+.today-notice h2, .today-tasks h2 { font-size: .95rem; }
+.today-notice .note-text, .today-notice .text-preview { padding: .3rem .4rem; }
+.today-fragment { position: relative; overflow: hidden; border-radius: .35rem; }
+.today-fragment .media, .today-fragment img { display: block; width: 100%; }
+.today-fragment[data-crop]:not(.cropped) .media { visibility: hidden; }
+.today-fragment.cropped .media { position: absolute; inset: 0 0 auto; transform: translateY(var(--crop-shift)); }
+.today-tasks { padding: .4rem .55rem; margin-bottom: .55rem; }
+.today-tasks .task { padding-block: .3rem; margin-block-start: .2rem; }

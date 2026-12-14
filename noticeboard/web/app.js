@@ -163,13 +163,13 @@ async function run(work,{silent=false}={}) {
   } finally {busy = false}
 }
 
-function noticeMedia(file,page,{lazy=false,overlay=canMark(file),curtainHandles=false,highlight=false}={}) {
+function noticeMedia(file,page,{lazy=false,overlay=canMark(file),curtainHandles=false,highlight=false,showCurtains=true}={}) {
   const curtains=pageCurtains(file.pageCutoffs?.[page])
   return `<span class="media">
     <img alt="" ${lazy?'loading="lazy" decoding="async"':''} src="${urlFor(file,file.kind === 'image' ? 'image' : 'page',page)}">
     ${highlight && file.kind==='pdf' ? `<span class="pdf-highlights" data-highlights="${file.id}" data-page="${page}" aria-hidden="true"></span>` : ''}
     ${overlay ? '<canvas aria-hidden="true"></canvas>' : ''}
-    ${['top','bottom'].map(edge=>{
+    ${(showCurtains ? ['top','bottom'] : []).map(edge=>{
       const position=curtains[edge]
       if (position===null && !curtainHandles) return ''
       const hidden=position===null?'hidden':''
@@ -221,7 +221,25 @@ function previewPage(slot) {
     return {file,page:draft.page,temporary:true}
   }
   temporaryPages.delete(slot.id)
-  return {file:slot.files.find(item=>item.id===slot.currentFile),page:slot.currentPage,temporary:false}
+  return currentPreview(slot)
+}
+
+function todayNotice(slot) {
+  const {file,page} = currentPreview(slot)
+  const {top,bottom} = pageCurtains(file?.pageCutoffs?.[page])
+  const cropped = (top ?? 0) < (bottom ?? 100) && (top !== null || bottom !== null)
+  return `<article class="notice notice-${slot.kind} today-notice" data-today-slot="${slot.id}">
+    <h2>${escape(slot.title)}</h2>
+    ${slot.note ? `<div class="note-text">${escape(slot.note)}</div>` : ''}
+    ${file ? isRaster(file)
+      ? `<div class="today-fragment" ${cropped ? 'data-crop' : ''}>
+        ${noticeMedia(file,page,{showCurtains:false,highlight:state.highlightTerms?.length || slot.highlightTerms?.length})}
+      </div>` : '<div class="text-preview" data-text-preview></div>' : ''}
+  </article>`
+}
+
+function currentPreview(slot) {
+  return {file:slot.files.find(item=>item.id===slot.currentFile),page:slot.currentPage}
 }
 
 function swipePreview(slot,direction) {
@@ -291,21 +309,21 @@ function updateTaskClocks() {
   }
 }
 
-function taskCard(item,mode) {
+function taskCard(item,mode,compact=false) {
   const {task,start,due,done} = item
   const timing = mode === 'active' ? deadlineStatus(task,due) : null
   return `<article class="task${timing?.today || timing?.late || timing?.startNow?' urgent-task':''}"
     ${timing ? `data-task-clock="${escape(task.id)}" data-task-due="${escape(due)}"` : ''}>
     <div class="task-main"><h3>${escape(task.title)}</h3>
       ${task.description ? `<p>${escape(task.description)}</p>` : ''}
-      <p class="task-date">${mode === 'completed' ? escape(formatDate(done)) :
-        escape(t('visibleFrom'))+' '+escape(formatDate(start))+' · '+escape(t('due'))+' '+escape(formatDate(due))+(task.dueTime ? ' · '+escape(task.dueTime) : '')}</p>
+      ${compact ? '' : `<p class="task-date">${mode === 'completed' ? escape(formatDate(done)) :
+        escape(t('visibleFrom'))+' '+escape(formatDate(start))+' · '+escape(t('due'))+' '+escape(formatDate(due))+(task.dueTime ? ' · '+escape(task.dueTime) : '')}</p>`}
       ${timing ? `<p class="task-countdown" role="status" ${timing.today || timing.late || timing.startNow?'':'hidden'}>${escape(deadlineNotice(timing))}</p>` : ''}
     </div>
-    <div class="task-actions">
+    ${compact ? '' : `<div class="task-actions">
       ${mode === 'active' ? `<button type="button" class="primary" data-action="complete" data-id="${task.id}" data-occurrence="${start}">${icon('check')}${escape(t('markDone'))}</button>` : ''}
       ${mode !== 'completed' ? button('editTask','edit',{id:task.id}) : ''}
-    </div>
+    </div>`}
   </article>`
 }
 
@@ -313,14 +331,14 @@ function scheduledSlots() {
   return state.slots.filter(slot => !slot.outdated && (slot.note || slot.files.length) && visibleNow(slot.schedule))
 }
 
-function lanesView(items) {
-  return `<div class="lanes">${[1,2,3].map(column => {
-    const slots = items.filter(slot => slot.column === column).sort((a,b) => a.row-b.row)
-    return `<div class="lane">${slots.map(notice).join('')}</div>`
-  }).join('')}</div>`
+function lanesView(items,compact=false) {
+  const columns = [1,2,3].map(column => items.filter(slot => slot.column === column).sort((a,b) => a.row-b.row))
+  const lanes = compact ? columns.filter(slots=>slots.length) : columns
+  return `<div class="lanes${compact ? ' today-lanes' : ''}">${lanes.map(slots =>
+    `<div class="lane">${slots.map(compact ? todayNotice : notice).join('')}</div>`).join('')}</div>`
 }
 
-function activeTasks() {
+function activeTasks(compact=false) {
   const {active} = taskLists(state.tasks,currentDay)
   const now=new Date()
   const priority=item=>{
@@ -328,8 +346,9 @@ function activeTasks() {
     return timing.startNow?0:timing.today?1:2
   }
   active.sort((a,b)=>priority(a)-priority(b))
-  return active.length ? `<section class="board-tasks"><header><h2>${escape(t('doNow'))} <span class="count">${active.length}</span></h2>
-    ${button('showTasks','tasks')}</header>${active.slice(0,3).map(item=>taskCard(item,'active')).join('')}</section>` : ''
+  return active.length ? `<section class="board-tasks${compact ? ' today-tasks' : ''}"><header><h2>${escape(t('doNow'))}
+    ${compact ? '' : `<span class="count">${active.length}</span>`}</h2>
+    ${compact ? '' : button('showTasks','tasks')}</header>${active.slice(0,3).map(item=>taskCard(item,'active',compact)).join('')}</section>` : ''
 }
 
 function clockMarkup() {
@@ -355,7 +374,7 @@ function boardView() {
 function nowView() {
   const slots = scheduledSlots()
   return `<div class="page-head"><h1>${escape(t('now'))}</h1>${clockMarkup()}</div>
-    ${activeTasks()}${slots.length ? lanesView(slots) : `<p class="empty">${escape(t('emptyNow'))}</p>`}`
+    ${activeTasks(true)}${slots.length ? lanesView(slots,true) : `<p class="empty">${escape(t('emptyNow'))}</p>`}`
 }
 
 function tasksView() {
@@ -419,21 +438,37 @@ function attachCanvas(img,canvas,strokes) {
 }
 
 function populatePreviews() {
-  for (const card of view.querySelectorAll('[data-slot]')) {
-    const slot = slotBy(card.dataset.slot)
-    const {file,page,temporary} = previewPage(slot)
+  for (const card of view.querySelectorAll('[data-slot],[data-today-slot]')) {
+    const compact = card.hasAttribute('data-today-slot')
+    const slot = slotBy(compact ? card.dataset.todaySlot : card.dataset.slot)
+    const {file,page,temporary} = compact ? currentPreview(slot) : previewPage(slot)
     if (!file) continue
     const img = card.querySelector('.media img')
     if (img) {
+      const fragment = card.querySelector('[data-crop]')
+      if (fragment) {
+        const {top,bottom} = pageCurtains(file.pageCutoffs?.[page])
+        const crop = () => {
+          if (!img.naturalWidth) return
+          fragment.style.aspectRatio = img.naturalWidth / (img.naturalHeight * ((bottom ?? 100)-(top ?? 0))/100)
+          fragment.style.setProperty('--crop-shift', -(top ?? 0)+'%')
+          fragment.classList.add('cropped')
+        }
+        img.addEventListener('load',crop,{once:true})
+        if (img.complete) crop()
+      }
       const canvas = card.querySelector('.media canvas')
       if (!temporary) attachCanvas(img,canvas,file.strokes ?? [])
       else if (file.markedPages?.includes(page)) {
         request(`files/${file.id}/marks?page=${page}`)
           .then(({strokes})=>attachCanvas(img,canvas,strokes)).catch(()=>{})
       }
-      img.addEventListener('error',() => {
-        if (img.closest('.media')) img.closest('.media').textContent = t('previewUnavailable')
-      })
+      const unavailable = () => {
+        if (fragment) fragment.textContent = t('previewUnavailable')
+        else img.closest('.media').textContent = t('previewUnavailable')
+      }
+      img.addEventListener('error',unavailable,{once:true})
+      if (img.complete && !img.naturalWidth) unavailable()
     }
     const text = card.querySelector('[data-text-preview]')
     if (text) request('files/'+file.id+'/text')
