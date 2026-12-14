@@ -87,7 +87,7 @@ const actionIcons = {
   addSlot:'plus',addTask:'plus',upload:'upload',camera:'camera',
   editSlot:'edit',editTask:'edit',editNote:'edit',previewNote:'eye',startMarks:'mark',
   exportImage:'download',saveMarks:'save',saveScroll:'save',currentFile:'check',currentPage:'save',
-  previewFullscreen:'expand',previewToday:'expand',zoomReset:'shrink',expandPreview:'expand',exitPreview:'shrink',zoomIn:'plus',zoomOut:'minus',previousMark:'left',nextMark:'right',
+  previewFullscreen:'expand',zoomReset:'shrink',expandPreview:'expand',exitPreview:'shrink',zoomIn:'plus',zoomOut:'minus',previousMark:'left',nextMark:'right',
   closeDialog:'close',previous:'left',next:'right',backToScroll:'left',
   clear:'trash',deleteSlot:'trash',deleteTask:'trash',removeFile:'trash',undoMark:'undo',eraseMarks:'trash',
 }
@@ -236,8 +236,9 @@ function todayNotice(slot) {
   const {file,page} = currentPreview(slot)
   const raster = isRaster(file)
   return `<article class="notice notice-${slot.kind} today-notice" data-today-slot="${slot.id}">
-    <header class="today-heading"><h2>${escape(slot.title)}</h2>
-      ${raster ? button('previewToday','expandPreview',{id:slot.id,className:'today-expand'}) : ''}</header>
+    <h2>${escape(slot.title)}</h2>
+    ${raster ? `<button type="button" class="today-open" data-action="previewToday" data-id="${slot.id}"
+      aria-label="${escape(t('preview')+' · '+slot.title)}" aria-haspopup="dialog"></button>` : ''}
     ${slot.note ? `<div class="note-text">${escape(slot.note)}</div>` : ''}
     ${file ? raster ? todayFragment(slot,file,page) : '<div class="text-preview" data-text-preview></div>' : ''}
   </article>`
@@ -246,12 +247,27 @@ function todayNotice(slot) {
 function openTodayPreview(slot) {
   const {file,page} = currentPreview(slot)
   if (!isRaster(file)) return
-  openDialog('preview',`<div class="today-fullscreen">${todayFragment(slot,file,page)}</div>`,true,true)
+  openDialog('preview',`<div class="today-fullscreen"><div class="today-pan">
+    ${todayFragment(slot,file,page)}</div></div>`,true,true)
   dialog.querySelector('#dialog-title').textContent = slot.title
   const fragment = dialog.querySelector('.today-fragment')
   const img = fragment.querySelector('img')
   fitTodayFragment(fragment,img,file,page)
   attachCanvas(img,fragment.querySelector('canvas'),file.strokes ?? [])
+  const surface = dialog.querySelector('.today-pan')
+  let zoom = 1
+  bindPinch(surface,img,{
+    target:fragment,
+    getZoom:()=>zoom,
+    applyZoom:(scale,center,anchor)=>{
+      zoom = Math.min(5,Math.max(1,scale))
+      surface.style.setProperty('--today-zoom',zoom)
+      const bounds = fragment.getBoundingClientRect()
+      const frame = surface.getBoundingClientRect()
+      surface.scrollLeft += bounds.left-frame.left+bounds.width*center[0]-anchor[0]
+      surface.scrollTop += bounds.top-frame.top+bounds.height*center[1]-anchor[1]
+    },
+  })
 }
 
 function currentPreview(slot) {
@@ -848,7 +864,7 @@ function zoomViewer(zoom,center,anchor) {
   updateViewerTools()
 }
 
-function bindPinch(media,img) {
+function bindPinch(media,img,{target=img.closest('.media'),getZoom=()=>viewer.zoom,applyZoom=zoomViewer}={}) {
   let pinch
   function measure(touches) {
     const [first,second]=touches
@@ -863,17 +879,19 @@ function bindPinch(media,img) {
     const {distance,anchor}=measure(event.touches)
     if (!distance) return
     if (event.cancelable) event.preventDefault()
-    const image=img.closest('.media')
-    pinch={distance,zoom:viewer.zoom,center:[
-      (media.scrollLeft+anchor[0])/image.offsetWidth,
-      (media.scrollTop+anchor[1])/image.offsetHeight,
+    const frame=media.getBoundingClientRect()
+    const bounds=target.getBoundingClientRect()
+    if (!bounds.width || !bounds.height) return
+    pinch={distance,zoom:getZoom(),center:[
+      (frame.left+anchor[0]-bounds.left)/bounds.width,
+      (frame.top+anchor[1]-bounds.top)/bounds.height,
     ]}
   },{passive:false})
   media.addEventListener('touchmove',event=>{
     if (!pinch || event.touches.length!==2) return
     if (event.cancelable) event.preventDefault()
     const {distance,anchor}=measure(event.touches)
-    zoomViewer(pinch.zoom*distance/pinch.distance,pinch.center,anchor)
+    applyZoom(pinch.zoom*distance/pinch.distance,pinch.center,anchor)
   },{passive:false})
   for (const type of ['touchend','touchcancel']) media.addEventListener(type,()=>{pinch=undefined})
 }
